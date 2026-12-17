@@ -33,6 +33,12 @@ increase announced in 2024 was not proceeded with, as confirmed in Budget 2025).
 the pool. Sales on the exchange are dispositions, because in Canada nobody reports them for you. Withdrawals are matched with arrivals in the
 wallets as on the US page, and XRP kept as a withdrawal fee is disposed of for the exchange's service.
 
+**What you still hold.** For each coin still held, the pool's adjusted cost base, what the coins are worth today, and the gain or loss if
+they were all sold now. Today's values are read from the ledger when the page opens: XRP at Kraken's latest XRP/USD price, RLUSD and USDC
+at US$1, other tokens through their XRP pool, pool shares at their part of what the pool holds, all turned into Canadian dollars at the Bank
+of Canada's latest rate. It is a guide, not a tax figure. A coin whose cost isn't known yet, or that has no price today, is listed but left
+out of the totals.
+
 **What it leaves out.** Business income: someone who trades often or as a business may have business income instead (CRA guide, "Business
 income or capital gain"). Pools, which the CRA hasn't addressed and the page treats as swaps for the pool's shares. Network fees, outlays and
 expenses, NFTs, provincial details, and losses carried from other years. It is a record to check with a tax professional, not tax advice.

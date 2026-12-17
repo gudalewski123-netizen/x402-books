@@ -46,6 +46,7 @@ await step('Canada swap tax', async () => {
   say((await get('/ca')).status === 200, 'Canada swap tax page loads');
   for (const f of ['ca.js', 'ca-gains.js', 'ca-workbook.js']) say((await get(`/${f}`)).status === 200, `${f} loads`);
   const { days, source } = await (await get('/api/cad-rates')).json(), n = Object.keys(days ?? {}).length, last = Object.keys(days ?? {}).at(-1) ?? '';
+  const h = await get(`/api/held?address=${MERCHANT}`), held = await h.json(); say(h.status === 200 && Array.isArray(held.coins) && held.coins.some((c) => c.name === 'XRP' && c.usd > 0), `Values what a wallet holds today${held.error ? `: ${held.error}` : ''}`);
   say(source === 'Bank of Canada' && n > 2400 && Date.now() - Date.parse(last) < 10 * 86400e3, `Has Bank of Canada rates for ${n} days, to ${last}`);
 });
 await step('US swap tax', async () => {

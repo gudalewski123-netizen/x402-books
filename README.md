@@ -72,6 +72,10 @@ when you bought it, so those questions go. The sums are done in the page, so you
 
 [How it is worked out](docs/us-swap-design.md) covers the method, the questions, and where the rules aren't settled, such as pools.
 
+Below the sales, **What you still hold** shows what the coins still in the wallets cost, what they are worth today, and the gain or loss if
+they were sold now, short-term and long-term apart. Today's values come from `GET /api/held?address=r...`: XRP at Kraken's latest price,
+RLUSD and USDC at $1, other tokens through their XRP pool, and pool shares at their part of what the pool holds.
+
 The same movements as JSON: `GET /api/swaps?address=r...&money=usd`.
 
 ## Canada swap tax
@@ -84,6 +88,9 @@ half for Schedule 3, line 7, and the Excel file lists every disposition.
 Dollar values from the ledger are turned into Canadian dollars at the Bank of Canada's daily rate, which the CRA asks for. The rates are saved in
 `src/cad-rates.json` back to January 2017 and topped up from the Bank's feed (`GET /api/cad-rates`). Exchange files work as on the US page, in
 Canadian dollars, and the exchange's own sales are included, since nobody reports them for you.
+
+The page also shows what is still held, at its adjusted cost base and at today's value in Canadian dollars, with the gain or loss if it were
+sold now.
 
 [How it is worked out](docs/ca-swap-design.md) covers the method and where the rules aren't settled.
 

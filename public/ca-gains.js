@@ -156,7 +156,8 @@ export function caGains(reports, answers = {}, exchanges = [], rates = {}) {
   const { files, coins, asked, small, pools, here, sales, income, early } = g;
   coins.forEach((c, i) => {
     c.status = !c.sold && !c.unsaid ? 'kept' : !c.ties ? 'gap' : c.unsaid || c.open ? 'ask' : c.price ? 'price' : c.missing > c.sold * 1e-6 ? 'short' : 'ok';
-    c.left = pools[i].units; c.leftCost = c.status === 'ok' ? penny(pools[i].cost) : null; c.inWallets = wallets.reduce((t, r) => t + (here.get(`${r.address}|${i}`) ?? 0), 0);
+    c.left = pools[i].units; c.leftCost = c.status === 'ok' ? penny(pools[i].cost) : null;
+    c.held = c.status === 'ok' || (c.status === 'kept' && c.ties && !c.open && !c.price) ? [{ units: pools[i].units, cost: pools[i].cost, day: null }] : null; c.inWallets = wallets.reduce((t, r) => t + (here.get(`${r.address}|${i}`) ?? 0), 0);
   });
   const lines = sales.map(({ seq, ...s }, i) => {
     const proceeds = s.proceeds === null ? null : penny(s.proceeds), acb = s.acb === null ? null : penny(s.acb), d = rule.denied.get(i), ok = coins[s.coin].status === 'ok' && proceeds !== null && acb !== null;

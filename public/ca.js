@@ -1,6 +1,8 @@
 import { $, CLEARED, account, cell, connect, count, el, flag, keeper, request, secretLike, short, table, trouble, waiting, when } from './common.js';
 import { caDay, caGains, rateOn, schedule3 } from './ca-gains.js';
 import { toCaWorkbook } from './ca-workbook.js';
+import { holdings } from './held.js';
+import { stillHeld } from './held-view.js';
 import { priceArrivals } from './join.js';
 import { out, units } from './tax-words.js';
 import { US_COLUMNS, readUsMoves } from './trades.js';
@@ -116,7 +118,10 @@ function fileWarning(s, f) {
 let current = null;
 /** Draws one person's record: the first wallet, then any others they add. */
 function show(first) {
-  const me = current = {}, answers = {}, others = [], files = [], again = []; let year = null, keep = false, busy = '', said = '', bad = false;
+  const me = current = {}, answers = {}, others = [], files = [], again = [], now = new Map(); let year = null, keep = false, busy = '', said = '', bad = false, redraw = () => {};
+  // What each wallet holds today, at today's prices. The rest of the page doesn't wait for it.
+  const look = (r) => request('api/held', { address: r.address }, { live: () => current === me }).then((b) => { if (b) { now.set(r.address, b); redraw(); } }, () => {});
+  if (first.now) now.set(first.address, { at: first.at, coins: first.now }); else if (first.address) look(first);
   const store = () => { if (keep) kept.set(first.address, { answers, wallets: [...new Set([...others.map((o) => o.address), ...again])] }); };
 
   async function add(address) {
@@ -130,7 +135,7 @@ function show(first) {
       const r = await request('api/swaps', { address, money: 'usd', page: 'ca' }, { waiting, say: tell, live: () => current === me });
       if (!r) return;
       if (!r.events.length) { busy = ''; return tell(`${short(address)} wasn't added. ${r.notes[0] ?? 'It has no history to read, so check the address.'}`, true); }
-      others.push(r); await priceArrivals([first, ...others], (q) => request('api/worth', { ...q, money: 'usd' }), () => tell('Looking up what some tokens were worth when they arrived.')); busy = ''; if (current !== me) return;
+      others.push(r); look(r); await priceArrivals([first, ...others], (q) => request('api/worth', { ...q, money: 'usd' }), () => tell('Looking up what some tokens were worth when they arrived.')); busy = ''; if (current !== me) return;
       again.splice(0, again.length, ...again.filter((a) => a !== address)); said = `Added ${short(address)}.`; bad = false; store(); render();
     } catch (e) { busy = ''; if (current === me) tell(trouble(e), true); }
   }
@@ -178,7 +183,7 @@ function show(first) {
     const top = el('div', { className: 'top' }, el('div', {}, el('h2', {}, title), el('p', {}, first.example ?? `${others.length ? count(reports.length, 'wallet') : first.address}, at ${when(first.at)} UTC`)), any ? save : null), warnings = notes.map((n) => el('p', { className: 'warning' }, n));
     if (!any) return $('result').replaceChildren(top, ...warnings, ...(notes.length ? [] : [el('p', {}, 'Check the address.')]));
 
-    const heads = el('dl', { className: 'flags' }), body = el('div', {});
+    const heads = el('dl', { className: 'flags' }), body = el('div', {}), still = el('div', {});
     const draw = () => {
       g = read(); store(); const years = [...new Set(g.sales.map((s) => s.year))].sort().reverse(); if (!years.includes(year)) year = years[0];
       heads.replaceChildren(...years.slice(0, 3).map((y) => {
@@ -186,8 +191,18 @@ function show(first) {
         return flag(y, done ? signed(t.reported) : 'Not yet', done === coins && !g.open ? `${usd(t.taxable)} taxable${t.denied ? `, ${usd(t.denied)} of losses not allowed` : ''}` : `${done} of ${count(coins, 'coin')} worked out so far`);
       }));
       body.replaceChildren(...figures(g, year, first.at, (y) => { year = y; draw(); }, first.example));
+      holding();
     };
-    draw(); if (!first.example) sources();
+    const holding = () => {
+      const today = reports.map((r) => now.get(r.address)).filter(Boolean), on = today.length && caDay(today[0].at), rate = on && rateOn(rates, on);
+      still.replaceChildren(...(today.length && rate ? stillHeld(holdings(g, today, { today: on, money: (v) => v * rate }), { money: usd, signed, long: false, name: (r) => (r.issuer && !first.example ? out(`https://livenet.xrpl.org/accounts/${r.issuer}`, named(r), r.issuer) : named(r)), notes: [
+        [`Today's prices: XRP at Kraken's latest XRP/USD price, RLUSD and USDC at US$1, other tokens through their XRP pool now, and pool shares at their part of what the pool holds, all turned into Canadian dollars at the Bank of Canada's latest rate, ${rate}. Prices move, so this is only a guide.`],
+        ['Cost is the adjusted cost base of the whole pool of each coin, including any you said is still yours on an exchange or in another account.'],
+        ['A loss isn\'t allowed if the same coin is bought in the 30 days before or after the sale and still held 30 days after. That includes buying it back.'],
+        ...(today.length < reports.length ? [[`Still reading what ${count(reports.length - today.length, 'wallet')} ${reports.length - today.length === 1 ? 'holds' : 'hold'} today.`]] : []),
+      ] }) : []));
+    };
+    redraw = holding; draw(); if (!first.example) sources();
     const how = [
       ['Swapping one crypto-asset for another disposes of the first, as the ', out(`${CRA}programs/about-canada-revenue-agency-cra/compliance/cryptocurrency-guide.html`, 'CRA\'s guide'), ' explains. Proceeds are what the coins received were worth.'],
       ['Every coin of one kind is one pool, wherever you hold it, at its average cost. That is the adjusted cost base, worked out as in ', out(`${CRA}services/forms-publications/publications/t4037/capital-gains.html`, 'guide T4037'), ' for identical properties.'],
@@ -203,7 +218,7 @@ function show(first) {
     ];
 
     // The questions are the ones with no answers given, so that a line doesn't move or go while someone works down the list.
-    $('result').replaceChildren(top, ...warnings, heads, ...(first.example ? [] : [place]), ...asking(gains(reports, {}, files), answers, draw, first.example ? null : add), body, el('h3', {}, 'How to read this'), el('ul', { className: 'notes' }, ...how.map((n) => el('li', {}, ...n))));
+    $('result').replaceChildren(top, ...warnings, heads, ...(first.example ? [] : [place]), ...asking(gains(reports, {}, files), answers, draw, first.example ? null : add), body, still, el('h3', {}, 'How to read this'), el('ul', { className: 'notes' }, ...how.map((n) => el('li', {}, ...n))));
   }
 
   const old = first.address && kept.get(first.address);

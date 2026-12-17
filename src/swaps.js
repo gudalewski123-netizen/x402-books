@@ -125,6 +125,36 @@ export async function worthOf(address, hashes, { call = history, prices, money =
   return { address, worth };
 }
 
+/** What one share of a pool is worth now: its part of what the pool holds. */
+async function shareNow(amm, ledger, call, prices, on) {
+  const r = await call('amm_info', { amm_account: amm, ledger_index: ledger });
+  if (!r.amm) { if (!['actNotFound', 'actMalformed'].includes(r.error)) throw silent(r); return null; }
+  let pool; try { pool = readPool(r.amm); } catch { return null; }
+  if (twoTokens(pool)) pool.via = await viaXrp(pool, ledger, call);
+  const each = worthEach(pool, prices, on, 'usd');
+  return each && pool.shares ? (pool.held[0] * each[0] + pool.held[1] * each[1]) / pool.shares : null;
+}
+
+/**
+ * What a wallet holds now, each coin at today's price in dollars: XRP at today's close (or the latest of the two days before),
+ * the official dollar tokens at $1, other tokens through their XRP pool now, and pool shares at their part of the pool. A token with no XRP pool has none.
+ */
+export async function heldNow(address, { call = history, prices, at = new Date().toISOString() }) {
+  const { ledger, held } = await readHeld(address, call);
+  const on = [0, 1, 2].map((n) => new Date(Date.parse(at) - n * 86_400_000).toISOString()).find((d) => prices.usd('XRP', 1, d)), each = on ? Number(prices.usd('XRP', 1, on)) : null, coins = [];
+  for (const [k, units] of held) {
+    if (units <= DUST) continue;
+    const [currency, issuer = null] = k.split('|'), coin = issuer ? { currency, issuer } : XRP;
+    let usd = null;
+    if (isXrp(coin)) usd = each ?? null;
+    else if (official(coin)) usd = 1;
+    else if (SHARES.test(currency) && each) usd = await shareNow(issuer, ledger, call, prices, on);
+    else if (each) { const via = await viaXrp({ coins: [coin] }, ledger, call); usd = via ? each * via.xrp : null; }
+    const shares = SHARES.test(currency); coins.push({ name: shares ? 'Pool shares' : coinName(coin), issuer, kind: shares ? 'shares' : 'coins', units, usd });
+  }
+  return { address, at, ledger, coins };
+}
+
 const SAMPLES = 12;
 /**
  * Pool lookups that skip tokens which had no XRP pool at any of a dozen points spread over the wallet's own trades in them. A bot can

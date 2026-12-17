@@ -187,6 +187,7 @@ export function usGains(reports, answers = {}, exchanges = [], skip = new Set())
   coins.forEach((c, i) => {
     c.status = !c.sold && !c.unsaid ? 'kept' : !c.ties ? 'gap' : c.unsaid || c.open ? 'ask' : c.price ? 'price' : c.missing > c.sold * 1e-6 ? 'short' : 'ok';
     const lots = wallets.flatMap((r) => at(r.address, i).list); c.left = lots.reduce((t, l) => t + l.units, 0); c.leftCost = c.status === 'ok' ? penny(lots.reduce((t, l) => t + l.cost, 0)) : null;
+    c.held = c.status === 'ok' || (c.status === 'kept' && c.ties && !c.open && !c.price) ? lots.map(({ units, cost, day }) => ({ units, cost, day })) : null;
   });
   const lines = sales.flatMap(({ lots, ...s }) => {
     const proceeds = s.proceeds === null ? null : penny(s.proceeds);

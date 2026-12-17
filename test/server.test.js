@@ -219,6 +219,11 @@ test('prices a few transactions by their hashes, and nothing else', () => withSe
   for (const q of ['', 'x', `${H},x`, Array(21).fill(H).join(',')]) assert.equal((await get(q)).status, 400);
 }));
 
+test('what a wallet holds now, at today\'s prices, for the US and Canada pages', () => withServer({ held: async (address) => ({ address, coins: [{ name: 'XRP', issuer: null, kind: 'coins', units: 5, usd: 2 }] }) }, async (u) => {
+  assert.deepEqual(await (await fetch(`${u}/api/held?address=${ME}`)).json(), { address: ME, coins: [{ name: 'XRP', issuer: null, kind: 'coins', units: 5, usd: 2 }] });
+  assert.equal((await fetch(`${u}/api/held?address=sEdTM1uX8pu2do5XvTnutH6HsouMaM2`)).status, 400);
+}));
+
 // --- the US swap records
 test('the US page has its own records in dollars, kept apart from the UK ones', async () => {
   const asked = []; await withServer({ swaps: async (address, o) => { asked.push(o.money); return { ...swapped, ...(o.money === 'usd' ? { money: 'usd' } : {}) }; }, worth: async (address, hashes, o) => ({ address, worth: { [hashes[0]]: [o.money] } }) }, async (u) => {

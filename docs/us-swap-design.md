@@ -74,6 +74,13 @@ dropped and the arrival is asked about as before.
 hour. Before looking on every trade, the page now looks at a dozen points spread over a token's trades. If none of them had a pool, the token has
 no price. A pool that lived only between those points would be missed, which leaves the token not worked out, never wrong.
 
+**What you still hold.** For each coin still in the wallets: the cost of the lots left after the sales above, what they are worth today, and
+the gain or loss if they were all sold now. Lots held more than a year on that day are long-term (26 U.S.C. 1222). Today's values are read from the
+ledger when the page opens: XRP at Kraken's latest XRP/USD price, RLUSD and USDC at $1, other tokens through their XRP pool, and pool shares at
+their part of what the pool holds. It is a guide, not a tax figure. A coin whose cost isn't known yet, or that has no price today, is listed but left
+out of the totals. Checked on a real wallet against a separate reading of the ledger, which valued pool shares by a different formula: every balance
+and price agreed.
+
 **When it won't work out a coin.**
 - What came in less what went out doesn't equal what the wallet holds.
 - Something it needs has no price.

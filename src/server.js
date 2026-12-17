@@ -9,7 +9,7 @@ import { toTaxWorkbook, toWorkbook } from './workbook.js';
 import { paidRoute } from './paid.js';
 import { poolReport } from './pools.js';
 import { taxReport } from './tax.js';
-import { swapReport, worthOf } from './swaps.js';
+import { heldNow, swapReport, worthOf } from './swaps.js';
 import { savedBoard } from './board.js';
 import { usage } from './usage.js';
 import { serve, publicUrl as hostedAt } from './host.js';
@@ -51,7 +51,7 @@ const readWorth = ({ address, hashes }) => {
   return { ...a, kind: 'worth', hashes: list, key: `worth|${a.address}|${hashes}` };
 };
 
-export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadRates, funder = firstFunder, pools = poolReport, tax = taxReport, swaps = swapReport, worth = worthOf, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
+export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadRates, funder = firstFunder, pools = poolReport, tax = taxReport, swaps = swapReport, worth = worthOf, held = heldNow, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
   const app = express();
   if (trustProxy) app.set('trust proxy', trustProxy);
   app.disable('x-powered-by');
@@ -94,7 +94,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadR
   function report(q) {
     const hit = cached(q);
     if (hit) return hit;
-    const promise = q.kind === 'books' ? build(q.address, q.days) : prices().then((p) => (q.kind === 'worth' ? worth(q.address, q.hashes, { prices: p, money: q.money }) : ({ tax, pools, swaps })[q.kind](q.address, { prices: p, ...(q.money ? { money: q.money } : {}) })));
+    const promise = q.kind === 'books' ? build(q.address, q.days) : prices().then((p) => (q.kind === 'worth' ? worth(q.address, q.hashes, { prices: p, money: q.money }) : q.kind === 'held' ? held(q.address, { prices: p }) : ({ tax, pools, swaps })[q.kind](q.address, { prices: p, ...(q.money ? { money: q.money } : {}) })));
     cache.set(q.key, { at: Date.now(), report: promise });
     if (cache.size > 50) cache.delete(cache.keys().next().value);
     running++;
@@ -123,7 +123,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadR
     : res.set('Retry-After', '15').status(503).json({ error: `Busy with other reports just now. Try again in a few seconds.${note}` }));
   const run = async (req, res, next, note = '') => {
     const { q } = res.locals, again = cached(q);
-    try { res.locals.report = await report(q); if (!again && q.kind !== 'worth' && (res.locals.report.complete !== false || q.kind === 'books')) used.made(q.counted ?? q.kind, visitor(req)); } catch (e) { console.error('report failed:', e.message); return res.status(503).json({ error: `Couldn't read the XRP Ledger just now. Try again in a minute.${note}` }); }
+    try { res.locals.report = await report(q); if (!again && !['worth', 'held'].includes(q.kind) && (res.locals.report.complete !== false || q.kind === 'books')) used.made(q.counted ?? q.kind, visitor(req)); } catch (e) { console.error('report failed:', e.message); return res.status(503).json({ error: `Couldn't read the XRP Ledger just now. Try again in a minute.${note}` }); }
     next();
   };
   const free = (read, limit = limited) => [query(read), room(maxFree), limit, (req, res, next) => run(req, res, next)];
@@ -161,6 +161,8 @@ export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadR
   }
 
   app.get('/api/worth', ...free(inMoney(readWorth, 'worth'), limiter(freeLimit * 3)), (_req, res) => res.json(res.locals.report));
+  // What each wallet still holds, at today's prices, so the US and Canada pages can show the gain or loss if it were sold now.
+  app.get('/api/held', ...free(readWallet('held'), limiter(freeLimit * 3)), (_req, res) => res.json(res.locals.report));
   // For exchange trades that weren't in pounds. The page reads those files itself, and asks for every day so as not to say which it needs.
   app.get('/api/xrp-prices', async (req, res) => { const p = await prices(), us = req.query.money === 'usd'; res.set('Cache-Control', 'public, max-age=600').json({ currency: us ? 'USD' : 'GBP', days: us ? p.dollars() : p.pounds() }); });
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makePrices } from '../src/prices.js';
-import { swapReport, worthOf } from '../src/swaps.js';
+import { heldNow, swapReport, worthOf } from '../src/swaps.js';
 import { gains } from '../public/gains.js';
 import { usGains } from '../public/us-gains.js';
 import { ME, BUYER, RLUSD } from './helpers.js';
@@ -138,4 +138,21 @@ test('a server that doesn\'t answer while looking for pools is asked again, neve
   const flaky = async (m, p) => (m === 'amm_info' && fails-- > 0 ? { error: 'noNetwork' } : l(m, p));
   for (let go = 0; go < 5 && !(r = await read(flaky, { progress })).complete; go++);
   assert.equal(r.complete, true); assert.ok(r.events.slice(201).every((e) => e.moves[0][2] === 16));
+});
+
+test('what a wallet holds now, each coin at today\'s dollar price', async () => {
+  const pools = { [key(CAT)]: { xrp: 100, held: 1000 } }; // a CAT is 0.1 XRP
+  const l = { events: [{ ...fund, tokens: [[CAT, 50], [RLUSD, 20], [DOG, 3]] }, { type: 'OfferCreate', date: '2025-05-02', tokens: [[DOG, -3]] }], pools };
+  const r = await heldNow(ME, { call: walletLedger(l), prices, at: '2025-08-01T15:00:00Z' });
+  assert.deepEqual(r.coins.map((c) => [c.name, c.units, c.usd]), [['XRP', 999.999988, 2.5], ['CAT', 50, 0.25], ['RLUSD', 20, 1]]);
+  assert.equal(r.address, ME); assert.equal(r.at, '2025-08-01T15:00:00Z');
+});
+test('a coin with no XRP pool now has no price, and a day with no XRP close uses the day before', async () => {
+  const r = await heldNow(ME, { call: walletLedger({ events: [{ ...fund, tokens: [[CAT, 50]] }] }), prices, at: '2025-08-02T09:00:00Z' });
+  assert.deepEqual(r.coins.map((c) => c.usd), [2.5, null]);
+});
+test('pool shares held now are worth their part of what the pool holds today', async () => {
+  const l = { events: [fund, buy, { type: 'AMMDeposit', date: '2025-07-01', xrp: -100, tokens: [[CAT, -2000], [SHARES, 10]] }], lp: [1000, 20000, 100, CAT] }; // a CAT is 0.05 XRP, a share 10 XRP and 200 CAT
+  const r = await heldNow(ME, { call: walletLedger(l), prices, at: '2025-08-01T15:00:00Z' });
+  assert.deepEqual(r.coins.filter((c) => c.kind === 'shares').map((c) => [c.name, c.units, c.usd]), [['Pool shares', 10, 50]]);
 });
