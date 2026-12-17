@@ -2,11 +2,11 @@
 
 A pool scoreboard and three free reports for the XRP Ledger. There is no sign-up, and nothing here ever needs a wallet secret.
 
-**[Pool scoreboard](https://x402-books-production.up.railway.app/scoreboard)** shows which pools beat holding, and what $1,000 became from any
+**[Pool scoreboard](https://x402-books-production.up.railway.app)** shows which pools beat holding, and what $1,000 became from any
 date. No wallet needed.
 **[Pool earnings](https://x402-books-production.up.railway.app/pools)** shows whether funding a pool beat holding the same coins.
 **[UK tax records](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling.
-**[x402 payments](https://x402-books-production.up.railway.app)** turns an address's x402 payments into books.
+**[x402 payments](https://x402-books-production.up.railway.app/payments)** turns an address's x402 payments into books.
 
 ![The pool earnings report, showing fees earned, price moves and the result against holding](docs/pool-earnings.png)
 

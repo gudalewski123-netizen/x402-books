@@ -18,8 +18,8 @@ test('each day starts again from nothing, after writing the last one down', () =
 test('the site counts real use: pages people open and new finished reports, not robots, repeats or refusals', async () => {
   const lines = [], used = usage((l) => lines.push(l), () => '2026-12-16'), person = { headers: { 'User-Agent': 'Mozilla/5.0 Safari/605' } };
   await withServer({ used, tax: async (a) => ({ address: a, complete: a === ME }) }, async (u) => {
-    await fetch(`${u}/tax`, person); await fetch(`${u}/scoreboard`, person); await fetch(`${u}/tax`); await fetch(`${u}/nope`, person); await fetch(`${u}/style.css`, person); await fetch(`${u}/tax`, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' } });
+    await fetch(`${u}/tax`, person); await fetch(`${u}/scoreboard`, person); await fetch(`${u}/payments`, person); await fetch(`${u}/tax`); await fetch(`${u}/nope`, person); await fetch(`${u}/style.css`, person); await fetch(`${u}/tax`, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' } });
     for (const a of [ME, ME, 'nope', BUYER]) await fetch(`${u}/api/tax?address=${a}`, person);
   });
-  used.write(); const { opened, reports, people } = read(lines[0]); assert.deepEqual([opened, reports, people], [{ '/tax': 1, '/scoreboard': 1 }, { tax: 1 }, 1]); assert.ok(!lines[0].includes(ME));
+  used.write(); const { opened, reports, people } = read(lines[0]); assert.deepEqual([opened, reports, people], [{ '/tax': 1, '/': 1, '/payments': 1 }, { tax: 1 }, 1]); assert.ok(!lines[0].includes(ME));
 });

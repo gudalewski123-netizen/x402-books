@@ -22,11 +22,12 @@ await step('Reach the app', async () => {
   say(local || !/^(::ffff:)?(10\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|127\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|f[cd])/i.test(you), `Visitors are told apart (it sees this computer as ${/:/.test(you) ? 'an IPv6 address' : you.replace(/\d+$/, 'x')})`);
 });
 await step('Page', async () => {
-  const r = await get('/'); say(r.status === 200 && /<title>x402 Books/.test(await r.text()), 'Page loads');
+  const r = await get('/'); say(r.status === 200 && /<title>Did XRPL pools beat holding/.test(await r.text()), 'Front page loads');
   say(/default-src 'self'/.test(r.headers.get('content-security-policy') ?? ''), 'Page security headers are set');
   for (const p of ['/.env', '/package.json', '/src/server.js']) { const s = (await get(p)).status; if (s !== 404) say(false, `${p} must not be public (${s})`); }
 });
-await step('Free report', async () => {
+await step('Payments report', async () => {
+  say((await get('/payments')).status === 200, 'Payments page loads');
   const t = Date.now(), r = await get(`/api/report?${asks}`), b = await r.json();
   say(r.status === 200 && b.summary?.sales.count > 0, `Reads the live ledger: ${b.summary ? `${b.summary.sales.count} sales in ${((Date.now() - t) / 1000).toFixed(1)}s` : b.error}`);
   const x = Buffer.from(await (await get(`/api/report.xlsx?${asks}`)).arrayBuffer()); say(x.subarray(0, 2).toString() === 'PK', 'Excel file downloads');
@@ -40,9 +41,9 @@ await step('UK tax records', async () => {
   const r = await get(`/api/tax?address=${MERCHANT}`), b = await r.json(); say(r.status === 200 && Array.isArray(b.rows), `Reads joins and exits from the live ledger${b.error ? `: ${b.error}` : ''}`);
 });
 await step('Pool scoreboard', async () => {
-  say((await get('/scoreboard')).status === 200, 'Scoreboard page loads');
-  const b = await (await get('/api/board')).json(), year = b.periods.find((p) => p.weeks === 52), old = (Date.now() - Date.parse(b.at)) / 3600_000; say(year.counted > 50, `Compares ${year.counted} pools over a year, ${year.ahead} of them ahead of holding`);
-  say(old < 13, `Read from the ledger ${old < 1 ? 'in the last hour' : `${Math.round(old)} hours ago`}`);
+  const old = await get('/scoreboard?pool=x'); say(old.status === 302 && old.headers.get('location') === '/?pool=x', 'The scoreboard\'s old address still works');
+  const b = await (await get('/api/board')).json(), year = b.periods.find((p) => p.weeks === 52), hours = (Date.now() - Date.parse(b.at)) / 3600_000; say(year.counted > 50, `Compares ${year.counted} pools over a year, ${year.ahead} of them ahead of holding`);
+  say(hours < 13, `Read from the ledger ${hours < 1 ? 'in the last hour' : `${Math.round(hours)} hours ago`}`);
   const p = await (await get(`/api/board/${year.rows[0].amm}`)).json(); say(p.points.length > 50, 'One pool\'s history loads');
 });
 await step('Paid report', async () => {

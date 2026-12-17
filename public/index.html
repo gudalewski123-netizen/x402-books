@@ -3,38 +3,49 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>x402 Books</title>
-<meta name="description" content="Clean books for x402 payments on the XRP Ledger.">
+<title>Did XRPL pools beat holding? x402 Books</title>
+<meta name="description" content="Pick an XRP Ledger pool and a date, and see what $1,000 became in the pool, held as the same coins, or kept in XRP.">
+<meta property="og:title" content="Did XRPL pools beat holding?">
+<meta property="og:description" content="Pick an XRP Ledger pool and a date, and see what $1,000 became in the pool, held as the same coins, or kept in XRP.">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <nav aria-label="Reports"><a href="./" aria-current="page">x402 payments</a><a href="pools">Pool earnings</a><a href="scoreboard">Pool scoreboard</a><a href="tax">UK tax records</a></nav>
-  <h1>x402 Books</h1>
-  <p>Every x402 payment to or from an XRPL address, with dollar values and draft journal entries.</p>
+  <nav aria-label="Reports"><a href="./" aria-current="page">Pool scoreboard</a><a href="pools">Pool earnings</a><a href="tax">UK tax records</a><a href="payments">x402 payments</a></nav>
+  <h1>Did XRPL pools beat holding?</h1>
+  <p id="lead">Pick a pool and a date to see what $1,000 became in the pool, held as the same coins, or kept in XRP.</p>
 </header>
 <main>
-  <form id="form" novalidate>
-    <div class="field grow">
-      <label for="address">XRPL address</label>
-      <input id="address" name="address" placeholder="r…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="help message">
-    </div>
-    <div class="field">
-      <label for="days">Period</label>
-      <select id="days" name="days">
-        <option value="7">Last 7 days</option>
-        <option value="30" selected>Last 30 days</option>
-        <option value="90">Last 90 days</option>
-        <option value="365">Last 12 months</option>
-      </select>
-    </div>
-    <button type="submit" id="go">Make the books</button>
-    <p id="help">Uses public ledger data only. Never paste a wallet secret. <button type="button" class="link" id="example">Try a real merchant</button></p>
-  </form>
-  <p id="message" role="status" aria-live="polite"></p>
-  <div id="result" hidden></div>
+  <p id="message" class="tight" role="status" aria-live="polite">Loading the pools.</p>
+  <div id="result" hidden>
+    <section aria-labelledby="answer">
+      <form id="machine">
+        <div class="field grow"><label for="pool">Pool</label><select id="pool"></select></div>
+        <div class="field grow"><label for="from">$1,000 put in on <output id="date" for="from"></output></label><input type="range" id="from" min="0" step="1"></div>
+      </form>
+      <h2 id="answer" aria-live="polite"></h2>
+      <p class="more" id="note"></p>
+      <dl class="flags keys" id="became"></dl>
+      <div class="sheet"><div class="chart" id="lines"></div></div>
+      <div class="under"><details><summary>Show these figures as a table</summary><div id="weeks"></div></details><button type="button" class="link" id="copy">Copy a link to this</button></div>
+    </section>
+    <section aria-labelledby="count">
+      <h3>How the large XRP pools did</h3>
+      <div class="choices" id="periods" role="group" aria-label="Period"></div>
+      <h2 id="count" aria-live="polite"></h2>
+      <p class="more" id="middle"></p>
+      <div class="sheet"><div class="chart" id="water"></div></div>
+      <p class="more" id="key"></p>
+      <div class="field find"><label for="find">Find a pool</label><input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="Name or issuer"></div>
+      <div id="pools"></div>
+    </section>
+    <section>
+      <h3>How to read this</h3>
+      <ul class="notes" id="notes"></ul>
+    </section>
+  </div>
 </main>
-<script src="app.js" type="module"></script>
+<script src="scoreboard.js" type="module"></script>
 </body>
 </html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>x402 payments: x402 Books</title>
+<meta name="description" content="Clean books for x402 payments on the XRP Ledger.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Reports"><a href="./">Pool scoreboard</a><a href="pools">Pool earnings</a><a href="tax">UK tax records</a><a href="payments" aria-current="page">x402 payments</a></nav>
+  <h1>Books for x402 payments</h1>
+  <p>Every x402 payment to or from an XRPL address, with dollar values and draft journal entries.</p>
+</header>
+<main>
+  <form id="form" novalidate>
+    <div class="field grow">
+      <label for="address">XRPL address</label>
+      <input id="address" name="address" placeholder="r…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="help message">
+    </div>
+    <div class="field">
+      <label for="days">Period</label>
+      <select id="days" name="days">
+        <option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="90">Last 90 days</option>
+        <option value="365">Last 12 months</option>
+      </select>
+    </div>
+    <button type="submit" id="go">Make the books</button>
+    <p id="help">Uses public ledger data only. Never paste a wallet secret. <button type="button" class="link" id="example">Try a real merchant</button></p>
+  </form>
+  <p id="message" role="status" aria-live="polite"></p>
+  <div id="result" hidden></div>
+</main>
+<script src="app.js" type="module"></script>
+</body>
+</html>

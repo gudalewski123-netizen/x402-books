@@ -51,7 +51,10 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
   app.get('/healthz', (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, you: visitor(req) }));
 
   // Only browsers people use, so robots and this project's own checks aren't counted.
-  app.get(['/', '/pools', '/tax', '/scoreboard'], (req, _res, next) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(req.path); next(); });
+  app.get(['/', '/pools', '/tax', '/payments'], (req, _res, next) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(req.path); next(); });
+
+  // The scoreboard's first address. Links already shared keep their pool and date.
+  app.get('/scoreboard', (req, res) => res.redirect(`/${new URL(req.originalUrl, 'http://x').search}`));
 
   const cache = new Map();
   let running = 0;

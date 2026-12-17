@@ -82,7 +82,7 @@ test('one pool\'s history is enough to draw its chart', () => {
 test('the site serves the page, the table and one pool, and says no to a pool it doesn\'t have', async () => {
   const board = makeBoard({ dates: weeks(5), pools: [pool(A, five([20000, 20000, 20000]))] }, prices);
   await withServer({ board }, async (u) => {
-    assert.match(await (await fetch(`${u}/scoreboard`)).text(), /<title>.*pool/i); const r = await fetch(`${u}/api/board`); assert.equal((await r.json()).periods[0].rows.length, 1); assert.match(r.headers.get('cache-control'), /max-age/);
+    assert.match(await (await fetch(`${u}/`)).text(), /<title>Did XRPL pools beat holding/); const r = await fetch(`${u}/api/board`); assert.equal((await r.json()).periods[0].rows.length, 1); assert.match(r.headers.get('cache-control'), /max-age/);
     assert.equal((await (await fetch(`${u}/api/board/${A}`)).json()).points.length, 5); assert.equal((await fetch(`${u}/api/board/${ME}`)).status, 404);
   });
 });
@@ -99,4 +99,20 @@ test('the XRP side is found whichever way round the ledger lists the pool', asyn
 });
 test('a pool with no readings left to compare still has a chart that says it closed', async () => {
   const b = makeBoard({ dates: weeks(5), pools: [pool(A, five([20000, 20000, 20000]))] }, prices); await b.refresh(live({}), async () => prices); const h = b.pool(A); assert.equal(h.closed, true); assert.equal(h.points.at(-1).date, '2026-12-14');
+});
+test('the scoreboard is the front page, its old address still works with the pool and date kept, and payments has its own page', async () => {
+  await withServer({ board: makeBoard({ dates: weeks(5), pools: [] }, prices) }, async (u) => {
+    const ask = async (path) => { const r = await fetch(u + path, { redirect: 'manual' }); return [r.status, r.headers.get('location')]; };
+    assert.deepEqual(await ask('/scoreboard'), [302, '/']); assert.deepEqual(await ask(`/scoreboard?pool=${A}&from=2025-06-16`), [302, `/?pool=${A}&from=2025-06-16`]); assert.deepEqual(await ask('/scoreboard?//example.com'), [302, '/?//example.com']);
+    assert.match(await (await fetch(`${u}/payments`)).text(), /<title>x402 payments/);
+  });
+});
+test('every page has the same menu, marks itself in it, and links only to pages that exist', async () => {
+  await withServer({ board: makeBoard({ dates: weeks(5), pools: [] }, prices) }, async (u) => {
+    const menus = await Promise.all(['', 'pools', 'tax', 'payments'].map(async (p) => [p, (await (await fetch(`${u}/${p}`)).text()).match(/<nav[^>]*>(.*)<\/nav>/)[1]]));
+    for (const [p, menu] of menus) {
+      assert.equal(menu.match(/href="([^"]*)" aria-current="page"/)[1], p || './'); assert.equal(menu.replace(' aria-current="page"', ''), menus[0][1].replace(' aria-current="page"', ''));
+      for (const [, to] of menu.matchAll(/href="([^"]*)"/g)) assert.equal((await fetch(new URL(to, `${u}/`), { redirect: 'manual' })).status, 200, to);
+    }
+  });
 });
