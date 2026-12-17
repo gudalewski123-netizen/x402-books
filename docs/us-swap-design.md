@@ -60,11 +60,25 @@ asks for the value when the swap happened, so the day's close is an approximatio
 whichever had the deeper XRP pool when that ledger closed. Before March 2024, closes are Bitstamp's, back to January 2017.
 On the 1,006 days checked in both, the two were 0.02% apart at the middle and 0.18% at most. Days are New York days.
 
+**Exchange files.** An account at an exchange is one more place coins are held, so its coins go earliest bought first too, unless you told
+the exchange to use others (Treas. Reg. 1.1012-1(j)(3)). The page reads Kraken's ledger or trades export, Coinbase's transaction history, or a list
+with the headings Date, Type, XRP, Dollars. Purchases are lots, at their cost with fees. Sales on the exchange use up its earliest coins but aren't
+listed, because they belong on the forms the exchange sends. Each XRP withdrawal is matched with an arrival in one of the wallets: the same amount,
+with or without the exchange's fee, the arrival up to an hour before (a day, for a list with no times) or three days after, nearest first, and only
+to the wallet a Coinbase send names. A matched withdrawal moves its lots into the wallet, so the arrival isn't asked about. Deposits are matched
+with departures the same way. XRP the exchange keeps as a withdrawal fee is a sale of that XRP for its service (Treas. Reg. 1.1001-7, Example 2),
+so it is a line of its own. When the file's coins can't cover a withdrawal and its fee, they were bought before the file begins, so the match is
+dropped and the arrival is asked about as before.
+
+**Busy wallets.** A bot can swap two tokens that never had an XRP pool thousands of times, and looking for a pool on each swap took most of an
+hour. Before looking on every trade, the page now looks at a dozen points spread over a token's trades. If none of them had a pool, the token has
+no price. A pool that lived only between those points would be missed, which leaves the token not worked out, never wrong.
+
 **When it won't work out a coin.**
 - What came in less what went out doesn't equal what the wallet holds.
 - Something it needs has no price.
 - More was sold than the record shows the wallet held.
 - The wallet issues its own tokens, or has more than 15,000 transactions.
 
-**What it leaves out.** Network fees, trades on exchanges, gains on NFTs, the wash sale rule for tokenized stocks, the special rule for gifts worth less
+**What it leaves out.** Network fees, sales on exchanges, gains on NFTs, the wash sale rule for tokenized stocks, the special rule for gifts worth less
 than they cost, state tax, and losses carried over from earlier years. It is a record to check with a tax professional, not tax advice.

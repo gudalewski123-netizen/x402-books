@@ -206,8 +206,9 @@ test('swap records refuse a wallet secret', async () => { await withServer({ swa
 test('reading several wallets in a row isn\'t stopped by the limit for one report', () => withServer({ freeLimit: 1, swaps: async (address) => ({ ...swapped, address, complete: false, read: 1 }) }, async (u) => {
   const go = async () => (await fetch(`${u}/api/swaps?address=${ME}`)).status; assert.deepEqual([await go(), await go(), await go(), await go()], [200, 200, 200, 429]);
 }));
-test('the page can ask for every day\'s XRP price, without saying which days it wants', () => withServer({ prices: async () => makePrices([], [[Date.parse('2026-12-16') / 1000, 0, 0, 0, '1.5']], { '2024-03-01': [0.6, 0.475] }) }, async (u) => {
+test('the page can ask for every day\'s XRP price, without saying which days it wants', () => withServer({ prices: async () => makePrices([], [[Date.parse('2026-12-16') / 1000, 0, 0, 0, '1.5']], { '2018-01-01': [2.04, null], '2024-03-01': [0.6, 0.475] }) }, async (u) => {
   assert.deepEqual(await (await fetch(`${u}/api/xrp-prices`)).json(), { currency: 'GBP', days: { '2024-03-01': 0.475, '2026-12-16': 1.5 } });
+  assert.deepEqual(await (await fetch(`${u}/api/xrp-prices?money=usd`)).json(), { currency: 'USD', days: { '2018-01-01': 2.04, '2024-03-01': 0.6 } });
 }));
 test('prices a few transactions by their hashes, and nothing else', () => withServer({ worth: async (address, hashes) => ({ address, worth: { [hashes[0]]: [hashes.length] } }) }, async (u) => {
   const H = 'A'.repeat(64), get = (q) => fetch(`${u}/api/worth?address=${ME}&hashes=${q}`); assert.deepEqual(await (await get(`${H},${'B'.repeat(64)}`)).json(), { address: ME, worth: { [H]: [2] } });

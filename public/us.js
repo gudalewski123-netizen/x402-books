@@ -1,6 +1,7 @@
 import { $, CLEARED, account, cell, connect, count, el, flag, keeper, request, secretLike, short, table, trouble, usd, waiting, when } from './common.js';
 import { priceArrivals } from './join.js';
 import { out, units } from './tax-words.js';
+import { US_COLUMNS, readUsMoves } from './trades.js';
 import { form8949, usDay, usGains } from './us-gains.js';
 import { boxOf, toUsWorkbook } from './us-workbook.js';
 import { zipSync } from './zip.js';
@@ -89,10 +90,23 @@ function figures(g, year, at, choose, example) {
   return parts;
 }
 
+/** What was read from one exchange file, in words, so that it can be checked against the exchange. */
+function fromFile(s, f) {
+  const total = (kind) => units(f.rows.filter((r) => r.kind === kind).reduce((t, r) => t + r.units, 0)), parts = [
+    s.bought ? `bought ${total('buy')} XRP in ${count(s.bought, 'purchase')}` : null, s.sold ? `sold ${total('sell')} XRP in ${count(s.sold, 'sale')}` : null,
+    s.out ? `${count(s.out, 'withdrawal')}, ${s.traced === s.out ? (s.out === 1 ? 'found' : 'all found') : s.traced ? `${s.traced} found` : 'none found'} in your wallets` : null, s.in ? `${count(s.in, 'deposit')}, ${s.back} from your wallets` : null].filter(Boolean).join(', ');
+  return parts ? `${parts[0].toUpperCase()}${parts.slice(1)}, ${day(usDay(f.rows[0].at))} to ${day(usDay(f.rows.at(-1).at))}` : 'No XRP found';
+}
+function fileWarning(s, f) {
+  return [s.early ? `${count(s.early, 'withdrawal')} took XRP bought before this file begins, so ${s.early === 1 ? 'it is' : 'they are'} asked about below.` : null,
+    f.atDayPrice ? `${count(f.atDayPrice, 'trade')} not in dollars ${f.atDayPrice === 1 ? 'uses' : 'use'} that day's XRP price.` : null,
+    f.margin || f.unsure ? `Left out ${[f.margin ? count(f.margin, 'margin entry', 'margin entries') : null, f.unsure ? `${count(f.unsure, 'row')} it couldn't read` : null].filter(Boolean).join(' and ')}.` : null].filter(Boolean).join(' ');
+}
+
 let current = null;
 /** Draws one person's record: the first wallet, then any others they add. */
 function show(first) {
-  const me = current = {}, answers = {}, others = [], again = []; let year = null, keep = false, busy = '', said = '', bad = false;
+  const me = current = {}, answers = {}, others = [], files = [], again = []; let year = null, keep = false, busy = '', said = '', bad = false;
   const store = () => { if (keep) kept.set(first.address, { answers, wallets: [...new Set([...others.map((o) => o.address), ...again])] }); };
 
   async function add(address) {
@@ -111,27 +125,43 @@ function show(first) {
     } catch (e) { busy = ''; if (current === me) tell(trouble(e), true); }
   }
 
-  // The list of wallets. It has its own place, so that progress there doesn't disturb half-typed answers.
+  async function addFiles(list) {
+    const wrong = [];
+    try {
+      const { days } = await request('api/xrp-prices', { money: 'usd' });
+      for (const file of list) try { files.push({ ...readUsMoves(await file.text(), (d) => days[d] ?? null), file: file.name }); } catch (e) { wrong.push(`${file.name}: ${e.message}`); }
+    } catch (e) { wrong.push(trouble(e)); }
+    if (current !== me) return;
+    said = wrong.join(' '); bad = wrong.length > 0; render();
+  }
+
+  // The list of wallets and files. It has its own place, so that progress there doesn't disturb half-typed answers.
   const place = el('div', {});
   function sources() {
+    const summary = usGains([first, ...others], answers, files).files;
     const about = (r) => count(r.events.filter((e) => e.kind === 'swap').length, 'swap');
     const line = (r, gone) => el('div', { className: 'ask' }, el('div', {}, account(r.address), el('p', {}, about(r))), gone ? el('div', { className: 'answer end' }, gone) : null);
     const remove = (o) => { const b = el('button', { type: 'button', className: 'link', ariaLabel: `Remove ${o.address}` }, 'Remove'); b.addEventListener('click', () => { others.splice(others.indexOf(o), 1); said = ''; store(); render(); }); return b; };
     const address = el('input', { id: 'more-address', placeholder: 'r…', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, ariaLabel: 'Another of your wallet addresses', value: place.querySelector('#more-address')?.value ?? '' });
     const form = el('form', { className: 'add' }, address, el('button', { type: 'submit', disabled: Boolean(busy) }, 'Add wallet')); form.addEventListener('submit', (e) => { e.preventDefault(); const a = address.value.trim(); address.value = ''; if (a) add(a); });
+    const file = el('input', { id: 'trades', type: 'file', accept: '.csv,.txt,text/csv', multiple: true, className: 'away' }); file.addEventListener('change', () => { if (file.files.length) addFiles([...file.files]); });
+    const drop = (f) => { const b = el('button', { type: 'button', className: 'link', ariaLabel: `Remove ${f.file}` }, 'Remove'); b.addEventListener('click', () => { files.splice(files.indexOf(f), 1); said = ''; render(); }); return b; };
+    const fileLine = (f, s) => el('div', { className: 'ask' }, el('div', {}, el('b', {}, `${f.name}, ${f.file}`), el('p', {}, fromFile(s, f)), ...(fileWarning(s, f) ? [el('p', { className: 'bad' }, fileWarning(s, f))] : [])), el('div', { className: 'answer end' }, drop(f)));
     const tick = el('input', { type: 'checkbox', checked: keep });
     tick.addEventListener('change', () => { keep = tick.checked; if (keep) { store(); if (!kept.get(first.address)) { keep = tick.checked = false; said = 'This browser won\'t let the page keep anything.'; bad = true; sources(); } } else kept.set(first.address, null); });
-    place.replaceChildren(el('h3', {}, 'Your wallets'), el('p', { className: 'more' }, 'Coins you move between your own wallets keep their cost and date. Add your other wallets and the page follows them, with nothing to answer.'),
-      el('div', { className: 'asks' }, line(first), ...others.map((o) => line(o, remove(o)))), el('div', { className: 'adding' }, form),
-      el('p', { className: bad ? 'more bad' : 'more', role: 'status' }, said), el('label', { className: 'keep' }, tick, ' Keep my answers and wallets in this browser for next time'));
+    place.replaceChildren(el('h3', {}, 'Your wallets and exchanges'), el('p', { className: 'more' }, 'Coins you move between your own wallets keep their cost and date, and so does XRP you withdraw from an exchange. Add your other wallets and your exchange\'s file, and the page follows the coins, with nothing to answer.'),
+      el('div', { className: 'asks' }, line(first), ...others.map((o) => line(o, remove(o))), ...files.map((f, k) => fileLine(f, summary[k]))), el('div', { className: 'adding' }, form, el('label', { className: 'button quiet', htmlFor: 'trades' }, file, 'Add exchange file')),
+      el('p', { className: bad ? 'more bad' : 'more', role: 'status' }, said),
+      el('details', { className: 'more' }, el('summary', {}, 'Which files work'), el('p', {}, `Kraken's ledger export and Coinbase's transaction history, both as CSV. Kraken's trades export works too, but it has no withdrawals, so the ledger is better. For any other exchange, make a list in a spreadsheet with the headings ${US_COLUMNS} and save it as CSV. Type is buy, sell, withdrawal or deposit, and dates are month/day/year. A column called Fee is optional: for a purchase or sale it is dollars, and for a withdrawal it is the XRP the exchange kept. Only XRP is read. The file is read in this page and never sent anywhere, and it isn't kept, so add it again next time.`)),
+      el('label', { className: 'keep' }, tick, ' Keep my answers and wallets in this browser for next time'));
   }
 
   function render() {
-    const reports = [first, ...others], read = () => ({ ...usGains(reports, answers), wallets: reports.length }); let g = read();
+    const reports = [first, ...others], read = () => ({ ...usGains(reports, answers, files), wallets: reports.length }); let g = read();
     const hashes = (...kinds) => new Set(reports.flatMap((r) => r.events.filter((e) => kinds.includes(e.kind)).map((e) => e.hash))).size, swaps = hashes('swap'), pools = hashes('join', 'leave'), notes = [...new Set(reports.flatMap((r) => r.notes))];
     const save = el('button', { type: 'button', className: 'button' }, 'Download Excel file');
     save.addEventListener('click', () => {
-      const url = URL.createObjectURL(new Blob([toUsWorkbook(reports, answers, zipSync)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const url = URL.createObjectURL(new Blob([toUsWorkbook(reports, answers, zipSync, files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       el('a', { href: url, download: `us-swap-records-${(first.address ?? 'example').slice(0, 8)}-${first.at.slice(0, 10)}.xlsx` }).click(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
     });
     const any = reports.some((r) => r.events.length), title = any ? `${count(swaps, 'swap')}${pools ? `, and ${count(pools, 'pool join or exit', 'pool joins and exits')}` : ''}` : notes.length ? 'Not worked out' : 'Nothing to list';
@@ -156,12 +186,12 @@ function show(first) {
       ['A swap is worth its official RLUSD or USDC at $1 each, or what its XRP was worth at Kraken\'s XRP/USD close for the day. A swap between two other tokens is valued through an XRP pool. Prices before March 2024 are Bitstamp\'s, and go back to January 1, 2017.'],
       ...(g.small.in + g.small.out ? [[`${count(g.small.in + g.small.out, 'small transfer')} aren't asked about, because each account's came to under $1. They count as bought or sold that day.`]] : []),
       ['Days are New York days. ', `Network fees, ${units(reports.reduce((t, r) => t + r.fees, 0))} XRP in all, are left out.`],
-      ['Sales on an exchange aren\'t here. From 2025, US exchanges report those to you on Form 1099-DA.'],
+      ['Sales on an exchange aren\'t here. From 2025, US exchanges report those to you on Form 1099-DA. XRP withdrawn from an exchange whose file you added keeps what it cost there, earliest bought first, and the XRP it kept as a fee counts as sold.'],
       ['Tokenized stocks can fall under the wash sale rule, which this doesn\'t check. State tax isn\'t covered either.'],
       ['It is a record to check with a tax professional. It isn\'t tax advice.'],
     ];
     // The questions are the ones with no answers given, so that a line doesn't move or go while someone works down the list.
-    $('result').replaceChildren(top, ...warnings, heads, ...(first.example ? [] : [place]), ...asking(usGains(reports, {}), answers, draw, first.example ? null : add), body, el('h3', {}, 'How to read this'), el('ul', { className: 'notes' }, ...how.map((n) => el('li', {}, ...n))));
+    $('result').replaceChildren(top, ...warnings, heads, ...(first.example ? [] : [place]), ...asking(usGains(reports, {}, files), answers, draw, first.example ? null : add), body, el('h3', {}, 'How to read this'), el('ul', { className: 'notes' }, ...how.map((n) => el('li', {}, ...n))));
   }
 
   const old = first.address && kept.get(first.address);

@@ -145,3 +145,95 @@ test('two lots bought on the same typed day go in the order they arrived, even a
   const r = [report(A, X, [['2026-01-02', 'in', [[0, 10, 30]], 'rLater'], ['2026-01-03', 'in', [[0, 10, 30]], B, 'M'], ['2026-02-01', 'swap', [[0, -10, 100], [1, 1, 100]]]]), report(B, X, [['2026-01-01', 'in', [[0, 10, 30]], 'rFirst'], ['2026-01-03', 'out', [[0, -10, 30]], A, 'M']])], on = '2020-08-15';
   assert.deepEqual(plain(usGains(r, { 'in|rFirst|XRP': { is: 'paid', usd: 10, on }, 'in|rLater|XRP': { is: 'paid', usd: 50, on } }), 'XRP').map((s) => s[4]), [10]);
 });
+
+// --- exchange files: an account at an exchange is one more place coins are held, earliest bought going first (Treas. Reg. 1.1012-1(j)(3))
+const K = 'rKrakenHot', row = (at, kind, units, usd = null, more = {}) => ({ id: `K${++n}`, at: at.length > 10 ? at : `${at}T15:00:00Z`, kind, units, usd, fee: 0, feeUsd: 0, ...more });
+const kraken = (...rows) => ({ name: 'Kraken', file: 'ledgers.csv', rows });
+const xrp = (r) => plain(r, 'XRP').map((s) => s.slice(1));
+test('XRP withdrawn from an exchange brings what it cost there and when it was bought', () => {
+  const f = kraken(row('2024-03-01', 'buy', 100, 50), row('2025-06-01', 'buy', 200, 400), row('2026-01-10T10:00:00Z', 'out', 150));
+  const r = usGains([report(A, X, [['2026-01-10T10:05:00Z', 'in', [[0, 150, 450]], K], ['2026-02-01', 'swap', [[0, -150, 300], [1, 1000, 300]]]])], {}, [f]);
+  assert.deepEqual(r.questions, []); assert.deepEqual(xrp(r).sort((a, b) => b[1] - a[1]), [['2024-03-01', 100, 200, 50, 150, true], ['2025-06-01', 50, 100, 100, 0, false]]);
+  assert.deepEqual(r.files.map(({ rows, ...f }) => f), [{ name: 'Kraken', file: 'ledgers.csv', bought: 2, sold: 0, out: 1, traced: 1, in: 0, back: 0, early: 0 }]);
+});
+test('the exchange\'s withdrawal fee is a small sale of the earliest coins there', () => {
+  const f = kraken(row('2024-03-01', 'buy', 100, 50), row('2026-01-10T10:00:00Z', 'out', 50, null, { fee: 1, feeUsd: 2 }));
+  const r = usGains([report(A, X, [['2026-01-10T10:05:00Z', 'in', [[0, 50, 100]], K]])], {}, [f]);
+  assert.deepEqual(xrp(r), [['2024-03-01', 1, 2, 0.5, 1.5, true]]); assert.equal(r.sales[0].fee, 'Kraken'); assert.deepEqual([r.coins[0].left, r.coins[0].leftCost], [50, 25]);
+});
+test('sales on the exchange use up its earliest coins, and are left to the exchange\'s own form', () => {
+  const f = kraken(row('2024-03-01', 'buy', 100, 50), row('2025-03-01', 'buy', 100, 300), row('2025-08-01', 'sell', 100, 280), row('2026-01-10T10:00:00Z', 'out', 100));
+  const r = usGains([report(A, X, [['2026-01-10T10:05:00Z', 'in', [[0, 100, 200]], K], ['2026-02-01', 'swap', [[0, -100, 250], [1, 1000, 250]]]])], {}, [f]);
+  assert.deepEqual(xrp(r), [['2025-03-01', 100, 250, 300, -50, false]]); assert.equal(r.files[0].sold, 1);
+});
+test('coins sent to the exchange keep their cost there, and bring it back', () => {
+  const f = kraken(row('2025-05-01T12:10:00Z', 'in', 100), row('2026-01-10T10:00:00Z', 'out', 100));
+  const r = usGains([report(A, X, [['2025-04-01', 'in', [[0, 100, 90]], 'rFriend'], ['2025-05-01T12:00:00Z', 'out', [[0, -100, 95]], K], ['2026-01-10T10:05:00Z', 'in', [[0, 100, 200]], K], ['2026-02-01', 'swap', [[0, -100, 250], [1, 1000, 250]]]])],
+    { 'in|rFriend|XRP': { is: 'paid', usd: 10, on: '2023-01-01' } }, [f]);
+  assert.deepEqual(r.questions.map((q) => q.key), ['in|rFriend|XRP']); assert.deepEqual(xrp(r), [['2023-01-01', 100, 250, 10, 240, true]]); assert.deepEqual([r.files[0].in, r.files[0].back], [1, 1]);
+});
+test('an arrival that matches no withdrawal by amount and time is still asked about', () => {
+  const f = kraken(row('2024-03-01', 'buy', 300, 150), row('2026-01-10T10:00:00Z', 'out', 100), row('2026-03-01T10:00:00Z', 'out', 100));
+  const r = usGains([report(A, X, [['2026-01-10T10:05:00Z', 'in', [[0, 99, 200]], K], ['2026-02-20T10:05:00Z', 'in', [[0, 100, 200]], K]])], {}, [f]);
+  assert.equal(r.files[0].traced, 0); assert.equal(r.questions.length, 0); // nothing sold yet, so nothing to ask
+  const s = usGains([report(A, X, [['2026-01-10T10:05:00Z', 'in', [[0, 99, 200]], K], ['2026-02-20T10:05:00Z', 'in', [[0, 100, 200]], K], ['2026-04-01', 'swap', [[0, -199, 400], [1, 1, 400]]]])], {}, [f]);
+  assert.deepEqual(s.questions.map((q) => [q.key, q.units, q.times]), [['in|rKrakenHot|XRP', 199, 2]]);
+});
+test('a withdrawal of coins bought before the file begins is asked about instead', () => {
+  const f = kraken(row('2026-01-01', 'buy', 50, 100), row('2026-01-10T10:00:00Z', 'out', 100));
+  const r = usGains([report(A, X, [['2026-01-10T10:05:00Z', 'in', [[0, 100, 200]], K], ['2026-02-01', 'swap', [[0, -100, 250], [1, 1000, 250]]]])], { 'in|rKrakenHot|XRP': { is: 'paid', usd: 30, on: '2022-01-01' } }, [f]);
+  assert.deepEqual(r.questions.map((q) => q.answered), [true]); assert.deepEqual([r.files[0].traced, r.files[0].early], [0, 1]); assert.deepEqual(xrp(r), [['2022-01-01', 100, 250, 30, 220, true]]);
+});
+test('two withdrawals of the same amount go to the arrivals nearest in time, one each', () => {
+  const f = kraken(row('2024-01-01', 'buy', 100, 10), row('2025-01-01', 'buy', 100, 500), row('2026-01-10T10:00:00Z', 'out', 100), row('2026-01-11T10:00:00Z', 'out', 100));
+  const r = usGains([report(A, X, [['2026-01-10T10:02:00Z', 'in', [[0, 100, 200]], K], ['2026-01-11T10:03:00Z', 'in', [[0, 100, 200]], K], ['2026-01-20', 'swap', [[0, -100, 250], [1, 1000, 250]]]])], {}, [f]);
+  assert.equal(r.files[0].traced, 2); assert.deepEqual(xrp(r), [['2024-01-01', 100, 250, 10, 240, true]]);
+});
+test('a withdrawal with only a date matches an arrival any time that day, and one naming a wallet only that wallet', () => {
+  const f = kraken(row('2024-01-01', 'buy', 300, 30), row('2026-01-10T17:00:00Z', 'out', 100, null, { loose: true }), row('2026-01-12T10:00:00Z', 'out', 100, null, { to: B }), row('2026-01-12T10:00:00Z', 'out', 100, null, { to: A }));
+  const r = usGains([report(A, X, [['2026-01-10T13:00:00Z', 'in', [[0, 100, 200]], K], ['2026-01-12T10:01:00Z', 'in', [[0, 100, 200]], K]]), report(B, X, [['2026-01-12T10:02:00Z', 'in', [[0, 100, 200]], K]])], {}, [f]);
+  assert.equal(r.files[0].traced, 3); const g = usGains([report(A, X, [['2026-01-10T13:00:00Z', 'in', [[0, 100, 200]], K]])], {}, [kraken(row('2024-01-01', 'buy', 300, 30), row('2026-01-10T17:00:00Z', 'out', 100))]); assert.equal(g.files[0].traced, 0);
+});
+test('a withdrawal is only matched with an arrival, and a deposit with a departure', () => {
+  const f = kraken(row('2026-01-10T10:05:00Z', 'in', 100));
+  const r = usGains([report(A, X, [['2026-01-10T10:00:00Z', 'in', [[0, 100, 200]], K], ['2026-02-01', 'swap', [[0, -100, 250], [1, 1000, 250]]]])], { 'in|rKrakenHot|XRP': { is: 'paid', usd: 30, on: '2022-01-01' } }, [f]);
+  assert.equal(r.files[0].back, 0); assert.deepEqual(xrp(r), [['2022-01-01', 100, 250, 30, 220, true]]);
+});
+test('a withdrawal naming a wallet goes to that one even when another\'s arrival is nearer in time', () => {
+  const f = kraken(row('2024-01-01', 'buy', 100, 10), row('2026-01-10T10:00:00Z', 'out', 100, null, { to: B }));
+  const r = usGains([report(A, X, [['2026-01-10T10:01:00Z', 'in', [[0, 100, 200]], K]]), report(B, X, [['2026-01-10T10:30:00Z', 'in', [[0, 100, 200]], K], ['2026-02-01', 'swap', [[0, -100, 250], [1, 1000, 250]]]])], { 'in|rKrakenHot|XRP': { is: 'day' } }, [f]);
+  assert.deepEqual(xrp(r), [['2024-01-01', 100, 250, 10, 240, true]]);
+});
+test('an arrival can be the withdrawal less the fee, when the exchange counts the fee in the amount', () => {
+  const r = usGains([report(A, X, [['2026-01-10T10:05:00Z', 'in', [[0, 99.8, 200]], K]])], {}, [kraken(row('2024-01-01', 'buy', 100, 10), row('2026-01-10T10:00:00Z', 'out', 100, null, { fee: 0.2, feeUsd: 0.4 }))]);
+  assert.equal(r.files[0].traced, 1); assert.deepEqual(r.coins[0].left, 99.8);
+});
+test('an arrival nearer in time wins, even when it comes later in the list', () => {
+  const f = kraken(row('2024-01-01', 'buy', 100, 10), row('2026-01-10T10:00:00Z', 'out', 100));
+  const r = usGains([report(A, X, [['2026-01-10T09:30:00Z', 'in', [[0, 100, 200]], K, 'EARLY'], ['2026-01-10T10:01:00Z', 'in', [[0, 100, 200]], K, 'NEAR'], ['2026-02-01', 'swap', [[0, -200, 500], [1, 1000, 500]]]])], {}, [f]);
+  assert.deepEqual(r.questions.flatMap((q) => q.items.map((i) => i.hash)), ['EARLY']);
+});
+test('two withdrawals can\'t both be one arrival', () => {
+  const f = kraken(row('2024-01-01', 'buy', 300, 30), row('2026-01-10T10:00:00Z', 'out', 100), row('2026-01-10T10:05:00Z', 'out', 100));
+  assert.equal(usGains([report(A, X, [['2026-01-10T10:06:00Z', 'in', [[0, 100, 200]], K]])], {}, [f]).files[0].traced, 1);
+});
+test('a withdrawal that can\'t also pay its fee from the file\'s coins took coins bought before the file begins', () => {
+  const r = usGains([report(A, X, [['2026-01-10T10:05:00Z', 'in', [[0, 100, 200]], K]])], {}, [kraken(row('2024-01-01', 'buy', 100, 10), row('2026-01-10T10:00:00Z', 'out', 100, null, { fee: 1, feeUsd: 2 }))]);
+  assert.deepEqual([r.files[0].traced, r.files[0].early], [0, 1]);
+});
+test('a fee with no price, or withdrawn coins with no price, leave XRP not worked out', () => {
+  const fee = usGains([report(A, X, [['2026-01-10T10:05:00Z', 'in', [[0, 50, 100]], K]])], {}, [kraken(row('2024-03-01', 'buy', 100, 50), row('2026-01-10T10:00:00Z', 'out', 50, null, { fee: 1, feeUsd: null }))]);
+  const cost = usGains([report(A, X, [['2026-01-10T10:05:00Z', 'in', [[0, 50, 100]], K], ['2026-02-01', 'swap', [[0, -50, 250], [1, 1000, 250]]]])], {}, [kraken(row('2024-03-01', 'buy', 100, null), row('2026-01-10T10:00:00Z', 'out', 50))]);
+  assert.deepEqual([fee.coins[0].status, cost.coins[0].status], ['price', 'price']);
+});
+test('a withdrawal to somewhere the page can\'t see can come back later as your own, with its cost', () => {
+  const f = kraken(row('2024-01-01', 'buy', 100, 10), row('2025-06-01T10:00:00Z', 'out', 100));
+  const r = usGains([report(A, X, [['2025-09-01', 'in', [[0, 100, 200]], 'rOther'], ['2026-02-01', 'swap', [[0, -100, 250], [1, 1000, 250]]]])], { 'in|rOther|XRP': { is: 'back' } }, [f]);
+  assert.deepEqual(xrp(r), [['2024-01-01', 100, 250, 10, 240, true]]);
+});
+test('coins sent somewhere of yours and deposited at the exchange later keep their cost there', () => {
+  const f = kraken(row('2025-06-01T10:00:00Z', 'in', 100), row('2026-01-10T10:00:00Z', 'out', 100));
+  const r = usGains([report(A, X, [['2025-04-01', 'in', [[0, 100, 90]], 'rFriend'], ['2025-05-01', 'out', [[0, -100, 95]], 'rOther'], ['2026-01-10T10:05:00Z', 'in', [[0, 100, 200]], K], ['2026-02-01', 'swap', [[0, -100, 250], [1, 1000, 250]]]])],
+    { 'in|rFriend|XRP': { is: 'paid', usd: 10, on: '2023-01-01' }, 'out|rOther|XRP': { is: 'mine' } }, [f]);
+  assert.deepEqual(xrp(r), [['2023-01-01', 100, 250, 10, 240, true]]);
+});

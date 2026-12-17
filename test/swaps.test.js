@@ -32,6 +32,22 @@ test('two ordinary tokens are valued through the one with the deeper XRP pool', 
   assert.deepEqual(r.events.at(-1).moves.map((m) => m[2]), [16, 16]);
 });
 test('two ordinary tokens with no XRP pool have no price', async () => { const r = await read({ events: [{ ...fund, tokens: [[CAT, 50]] }, { type: 'OfferCreate', date: '2025-05-02', tokens: [[CAT, -50], [DOG, 2]] }] }); assert.deepEqual(r.events.at(-1).moves.map((m) => m[2]), [null, null]); });
+const bot = (n) => [{ ...fund, tokens: [[CAT, 1000]] }, ...Array.from({ length: n }, (_, i) => ({ type: 'OfferCreate', date: '2025-05-02', tokens: i % 2 ? [[DOG, -2], [CAT, 50]] : [[CAT, -50], [DOG, 2]] }))];
+const lookups = (l) => l.calls.filter(([m, p]) => m === 'amm_info' && p.asset2).length;
+test('tokens that never had an XRP pool are looked up a few times, not on every swap', async () => {
+  const l = walletLedger({ events: bot(400) }), r = await read(l);
+  assert.equal(r.complete, true); assert.ok(r.events.slice(1).every((e) => e.moves.every((m) => m[2] === null))); assert.ok(lookups(l) <= 30, `${lookups(l)} lookups`);
+});
+test('what was found about a token without a pool is kept when the report takes several goes', async () => {
+  const l = walletLedger({ events: bot(400) }), progress = new Map(); let n = 0, r;
+  for (let go = 0; go < 200 && !(r = await read(l, { progress, maxMs: 5, clock: () => n++ })).complete; go++);
+  assert.equal(r.complete, true); assert.ok(lookups(l) <= 30, `${lookups(l)} lookups`);
+});
+test('a token whose XRP pool opened partway through is valued from then on', async () => {
+  const l = walletLedger({ events: bot(400), pools: { [key(DOG)]: { from: 300, xrp: 5000, held: 1000 } } }), r = await read(l), worth = r.events.slice(1).map((e) => e.moves[0][2]);
+  assert.equal(r.complete, true);
+  assert.ok(worth.slice(0, 199).every((w) => w === null)); assert.ok(worth.slice(200).every((w) => w === 16), String(worth.slice(195, 205)));
+});
 test('a day with no XRP price gives no value', async () => { const r = await read({ events: [{ ...fund, date: '2020-01-01' }] }); assert.equal(r.events[0].moves[0][2], null); });
 
 test('coins sent out name who got them, and tokens are priced from their pool', async () => {
@@ -115,4 +131,11 @@ test('prices transactions in dollars when asked', async () => {
 });
 test('in dollars, XRP swapped for official RLUSD is worth the RLUSD, not XRP\'s price at the end of the day', async () => {
   const l = { events: [fund, { type: 'OfferCreate', date: '2025-05-02', xrp: -100, tokens: [[RLUSD, 240]] }] }; assert.deepEqual((await usd(l)).events[1].moves.map((m) => m[2]), [240, 240]); assert.deepEqual((await read(l)).events[1].moves.map((m) => m[2]), [160, 160]);
+});
+test('a server that doesn\'t answer while looking for pools is asked again, never taken to mean there is no pool', async () => {
+  assert.equal((await read(walletLedger({ events: bot(400), broken: ['amm_info'] }))).complete, false);
+  const l = walletLedger({ events: bot(400), pools: { [key(DOG)]: { from: 300, xrp: 5000, held: 1000 } } }), progress = new Map(); let fails = 3, r;
+  const flaky = async (m, p) => (m === 'amm_info' && fails-- > 0 ? { error: 'noNetwork' } : l(m, p));
+  for (let go = 0; go < 5 && !(r = await read(flaky, { progress })).complete; go++);
+  assert.equal(r.complete, true); assert.ok(r.events.slice(201).every((e) => e.moves[0][2] === 16));
 });

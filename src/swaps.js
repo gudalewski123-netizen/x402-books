@@ -125,6 +125,33 @@ export async function worthOf(address, hashes, { call = history, prices, money =
   return { address, worth };
 }
 
+const SAMPLES = 12;
+/**
+ * Pool lookups that skip tokens which had no XRP pool at any of a dozen points spread over the wallet's own trades in them. A bot can
+ * swap two such tokens thousands of times, and asking about each one would take most of an hour to learn that they have no price.
+ * A pool that lived only between those points is missed, and then the token has no price: it is shown as not worked out, never wrong.
+ */
+function skipping(s, call) {
+  const check = async (k) => {
+    const ledgers = [...new Set(s.events.filter((e) => e.moves.some((m) => keyOf(m.coin) === k)).map((e) => e.ledger))].sort((a, b) => a - b);
+    if (ledgers.length <= SAMPLES) return false;
+    const coin = s.events.flatMap((e) => e.moves).find((m) => keyOf(m.coin) === k).coin;
+    const at = [...new Set(Array.from({ length: SAMPLES }, (_, j) => ledgers[Math.round((j * (ledgers.length - 1)) / (SAMPLES - 1))]))];
+    for (const ledger of at) {
+      const r = await call('amm_info', { asset: { currency: 'XRP' }, asset2: { currency: coin.currency, issuer: coin.issuer }, ledger_index: ledger });
+      if (r.amm) return false;
+      if (r.error !== 'actNotFound') throw new Error('unread');
+    }
+    return true;
+  };
+  return async (method, p) => {
+    if (method !== 'amm_info' || !p.asset2 || p.asset?.currency !== 'XRP' || p.asset.issuer) return call(method, p);
+    const k = keyOf(p.asset2);
+    if (!s.poolless.has(k)) s.poolless.set(k, check(k).catch((e) => { s.poolless.delete(k); throw e; }));
+    return (await s.poolless.get(k)) ? { error: 'actNotFound' } : call(method, p);
+  };
+}
+
 const unfinished = new Map();
 /**
  * Every swap, pool join or exit, arrival and departure of a wallet's coins, oldest first. In sterling by UK day, which `public/gains.js` turns
@@ -137,7 +164,7 @@ export async function swapReport(address, { call = history, prices, at = new Dat
   let s = progress.get(name);
   if (!s) {
     const now = await readHeld(address, call);
-    s = { begun: Date.now(), at, ...now, parts: [{ min: now.first ?? 1, max: now.ledger }], read: 0, fees: 0, seen: new Set(), events: [] };
+    s = { begun: Date.now(), at, ...now, parts: [{ min: now.first ?? 1, max: now.ledger }], read: 0, fees: 0, seen: new Set(), events: [], poolless: new Map() };
     progress.set(name, s); if (progress.size > 20) progress.delete(progress.keys().next().value);
   }
   const base = { address, network: 'xrpl:0', ledger: s.ledger, at: s.at, ...(us ? { money } : {}) }, empty = { coins: [], events: [], fees: 0 };
@@ -151,11 +178,11 @@ export async function swapReport(address, { call = history, prices, at = new Dat
   if (s.parts.length) return stop();
 
   // Tokens that only ever arrived, such as spam, don't need a price.
-  const wanted = new Set(s.events.flatMap((e) => e.moves.filter((m) => m.units < 0).map((m) => keyOf(m.coin)))); let unread = false;
+  const wanted = new Set(s.events.flatMap((e) => e.moves.filter((m) => m.units < 0).map((m) => keyOf(m.coin)))); let unread = false; const lookup = skipping(s, call);
   await several(s.events, 6, async (e) => {
     if (e.valued) return;
     if (late()) { unread = true; return; }
-    try { await value(e, { prices, call, wanted, money }); e.valued = true; } catch { unread = true; }
+    try { await value(e, { prices, call: lookup, wanted, money }); e.valued = true; } catch { unread = true; }
   });
   if (unread) return stop();
 

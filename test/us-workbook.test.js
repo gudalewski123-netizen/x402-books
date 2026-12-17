@@ -37,3 +37,10 @@ test('arrivals answered one by one are listed one by one', () => {
 test('the box letters changed with the 2025 form, and a typed adjustment changes the gain', () => {
   assert.deepEqual(['2024', '2025', '2026'].map((y) => Object.values(boxOf(y)).join('')), ['CF', 'IL', 'IL']); assert.match(open(paid).text('Form 8949 2026'), /ROUND\(D(\d+)-E\1\+G\1,2\)/);
 });
+test('an exchange file adds a sheet of what it showed, and its withdrawal fees are lines of their own', () => {
+  const file = { name: 'Kraken', file: 'ledgers.csv', rows: [{ id: 'Kraken R1', at: '2020-01-01T15:00:00Z', kind: 'buy', units: 1001, usd: 500.5, fee: 0, feeUsd: 0 }, { id: 'Kraken R2', at: '2025-05-01T16:00:00Z', kind: 'out', units: 1000, usd: null, fee: 1, feeUsd: 2.5 }] };
+  const z = unzipSync(toUsWorkbook([r], {}, zipSync, [file])), names = [...strFromU8(z['xl/workbook.xml']).matchAll(/sheet name="([^"]+)"/g)].map((m) => m[1]), text = (n) => strFromU8(z[`xl/worksheets/sheet${names.indexOf(n) + 1}.xml`]);
+  assert.ok(names.includes('Exchange files')); const ex = rows(text('Exchange files')); assert.deepEqual(ex[2].slice(0, 5), ['Kraken, ledgers.csv', serial('2025-05-01'), 'Withdrawal', '1000', '']); assert.equal(ex[2].at(-2), ME);
+  const all = rows(text('Form 8949 2025')); assert.ok(all.some((x) => x[0] === '1 XRP, kept by Kraken as a withdrawal fee, reference R2' && x[3] === '2.5' && x[4] === '0.5'), JSON.stringify(all));
+  const sales = rows(text('Sales')), fee = sales.find((x) => x.includes('Kraken R2')); assert.deepEqual(fee.slice(-2), ['Kraken', 'Kraken R2']);
+});

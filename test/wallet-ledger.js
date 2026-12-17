@@ -5,7 +5,7 @@ const key = (c) => `${c.currency}|${c.issuer ?? ''}`, XRP = { currency: 'XRP' };
 
 /**
  * A stand-in ledger for one wallet that keeps its balances. Each event: { type, date, by, to, xrp, fee, tokens: [[coin, change]], result, ledger }.
- * `pools`: { [key of a coin]: { at: ledger or null for any, xrp, held } } is what one coin was worth. `lp` is the state of the pool AMM.
+ * `pools`: { [key of a coin]: { from, to, xrp, held } } is what one coin was worth, between the ledgers `from` and `to` if given. `lp` is the state of the pool AMM.
  */
 export function walletLedger({ events, pools = {}, lp = null, page = 100, broken = [], extraLines = [], off = {}, sequence = 1 }) {
   const held = new Map(); let drops = 0;
@@ -32,7 +32,7 @@ export function walletLedger({ events, pools = {}, lp = null, page = 100, broken
       return { transactions: all.slice(from, from + page), ...(more ? { marker: { ledger: all[from + page].ledger_index, seq: from + page } } : {}) };
     }
     if (method === 'amm_info' && p.amm_account) return p.amm_account === AMM && lp ? { amm: { account: AMM, amount: String(lp[0] * 1e6), amount2: { ...lp[3], value: String(lp[1]) }, lp_token: { ...SHARES, value: String(lp[2]) } } } : { error: 'actNotFound' };
-    if (method === 'amm_info') { const found = pools[key(p.asset2)]; return found ? { amm: { account: 'rX', amount: String(found.xrp * 1e6), amount2: { ...p.asset2, value: String(found.held) }, lp_token: { currency: '03', issuer: 'rX', value: '1' } } } : { error: 'actNotFound' }; }
+    if (method === 'amm_info') { const found = pools[key(p.asset2)]; return found && (found.from ?? 0) <= p.ledger_index && p.ledger_index <= (found.to ?? Infinity) ? { amm: { account: 'rX', amount: String(found.xrp * 1e6), amount2: { ...p.asset2, value: String(found.held) }, lp_token: { currency: '03', issuer: 'rX', value: '1' } } } : { error: 'actNotFound' }; }
     if (method === 'tx') return txs.find((t) => t.hash === p.transaction) ?? { error: 'txnNotFound' };
     throw new Error(method);
   };

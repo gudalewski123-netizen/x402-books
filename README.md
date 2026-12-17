@@ -66,7 +66,8 @@ history and works out every line: when the coins were bought and sold, proceeds,
 Excel file uses the form's own columns.
 
 Each sale uses the coins acquired first in that wallet, which is the default since 2025. For coins that came from or went somewhere else, the page
-asks what they were. The sums are done in the page, so your answers are never sent anywhere.
+asks what they were. Add your exchange's file (Kraken or Coinbase, or a list of your own) and XRP you withdrew from it brings what it cost there and
+when you bought it, so those questions go. The sums are done in the page, so your answers and files are never sent anywhere.
 
 [How it is worked out](docs/us-swap-design.md) covers the method, the questions, and where the rules aren't settled, such as pools.
 

@@ -161,7 +161,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
 
   app.get('/api/worth', ...free(inMoney(readWorth, 'worth'), limiter(freeLimit * 3)), (_req, res) => res.json(res.locals.report));
   // For exchange trades that weren't in pounds. The page reads those files itself, and asks for every day so as not to say which it needs.
-  app.get('/api/xrp-prices', async (_req, res) => { const days = (await prices()).pounds(); res.set('Cache-Control', 'public, max-age=600').json({ currency: 'GBP', days }); });
+  app.get('/api/xrp-prices', async (req, res) => { const p = await prices(), us = req.query.money === 'usd'; res.set('Cache-Control', 'public, max-age=600').json({ currency: us ? 'USD' : 'GBP', days: us ? p.dollars() : p.pounds() }); });
 
   // The two swap pages make their Excel files themselves, so that nothing typed into them is sent anywhere.
   app.get('/zip.js', (_req, res) => res.type('js').sendFile(fileURLToPath(new URL('../node_modules/fflate/esm/browser.js', import.meta.url)), { dotfiles: 'allow' }));

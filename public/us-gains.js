@@ -31,6 +31,30 @@ class Lots {
     }
     return { lots, missing: need > units * ROUNDING ? need : 0 };
   }
+  get units() { return this.list.reduce((t, l) => t + l.units, 0); }
+}
+
+const HOUR = 3600e3, LATER = 3 * 24 * HOUR, time = (iso) => Date.parse(iso);
+/**
+ * Pairs each withdrawal of XRP in an exchange file with an arrival in one of the wallets, and each deposit with a departure. They have to be
+ * the same amount, with or without the exchange's fee, and the wallet's side up to an hour earlier (a day, when the file gave no time) or three
+ * days later. A withdrawal that names a wallet only goes to that one. Nearest in time first.
+ */
+function pairUp(files, list, xrp, outside, skip) {
+  const pairs = [], same = (a, b) => Math.abs(a - b) <= 1e-6 + b * ROUNDING;
+  files.forEach((f, k) => f.rows.forEach((row, j) => {
+    if ((row.kind !== 'out' && row.kind !== 'in') || skip.has(`${k}|${j}`)) return;
+    for (const t of list) {
+      if (!outside(t)) continue;
+      const gap = row.kind === 'out' ? time(t.at) - time(row.at) : time(row.at) - time(t.at); if (gap < (row.loose ? -24 * HOUR : -HOUR) || gap > LATER) continue;
+      for (const m of t.rest) {
+        if (m.coin !== xrp || (row.kind === 'out') !== (m.units > 0) || (row.to && row.to !== m.wallet)) continue;
+        if (same(Math.abs(m.units), row.units) || (row.kind === 'out' && same(m.units, row.units - row.fee))) pairs.push({ k, j, row, m, gap: Math.abs(gap) });
+      }
+    }
+  }));
+  const used = new Set();
+  for (const p of pairs.sort((a, b) => a.gap - b.gap)) if (!used.has(p.row) && !used.has(p.m)) { used.add(p.row).add(p.m); p.m.link = p; p.row.link = p; }
 }
 
 /** Every transaction once, in order, with what each wallet gained or lost in it. */
@@ -85,12 +109,15 @@ function settle(dir, answer, item, total) {
  * 'got' (sold for `usd`). 'each' means every one is answered by itself, under its own key.
  * @returns each coin's state, each sale (a line for each holding period, newest first), income, and the questions that matter
  */
-export function usGains(reports, answers = {}) {
+export function usGains(reports, answers = {}, exchanges = [], skip = new Set()) {
+  const files = exchanges.map((f) => ({ ...f, rows: f.rows.map((r) => ({ ...r })) }));
   const wallets = [...new Map(reports.map((r) => [r.address, r])).values()], mine = new Set(wallets.map((r) => r.address)), { coins: all, list } = transactions(wallets, mine), names = all.map(coinKey);
   const coins = all.map((c) => ({ ...c, sold: 0, missing: 0, open: false, unsaid: false, price: false })), asked = new Map(), small = { in: 0, out: 0 }, AWAY = 'away';
 
-  const outside = (t) => (t.kind === 'in' || t.kind === 'out') && !mine.has(t.who) && t.who !== KEPT_BACK;
+  const outside = (t) => (t.kind === 'in' || t.kind === 'out') && !mine.has(t.who) && t.who !== KEPT_BACK, xrp = names.indexOf('XRP');
+  pairUp(files, list, xrp, outside, skip);
   for (const t of list) if (outside(t)) for (const m of t.rest) {
+    if (m.link) continue;
     const key = `${t.kind}|${t.who}|${names[m.coin]}`, q = asked.get(key) ?? { key, dir: t.kind, who: t.who, coin: m.coin, units: 0, usd: 0, times: 0, first: t.day, last: t.day, items: [] }; asked.set(key, q);
     m.item = { key: `${key}|${t.hash}`, hash: t.hash, day: t.day, units: Math.abs(m.units), usd: m.usd }; m.question = q; q.items.push(m.item);
     q.units += m.item.units; q.usd = plus(q.usd, m.usd); q.times++; q.last = t.day;
@@ -104,7 +131,29 @@ export function usGains(reports, answers = {}) {
   const at = (wallet, coin) => { const k = `${wallet}|${coin}`; if (!held.has(k)) held.set(k, new Lots()); return held.get(k); };
   const take = (wallet, coin, units) => { const got = at(wallet, coin).take(units); coins[coin].missing += got.missing; return got.lots; };
   const move = (coin, units, from, to) => { for (const lot of take(from, coin, units)) at(to, coin).add(lot); };
+
+  // The exchanges' own records. Their sales are on the forms they send, so here they only use up coins. What was taken out early is found again.
+  const short = new Set(), early = files.map(() => 0), account = (k) => `file|${k}`, quietly = (from, units) => at(from, xrp).take(units).lots;
+  const rows = files.flatMap((f, k) => f.rows.map((row, j) => ({ ...row, k, j }))).filter((r) => !r.link).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const leaving = (r, received) => { // a withdrawal: the coins that went, after the fee, which is a sale of coins for the exchange's service
+    const from = account(r.k), name = `${r.k}|${r.j}`;
+    if (at(from, xrp).units < received + r.fee - (received + r.fee) * 1e-6) { early[r.k]++; if (r.link) short.add(name); }
+    if (r.fee > 0) {
+      const c = coins[xrp], lots = quietly(from, r.fee), day = usDay(r.at); c.sold += r.fee; if (r.feeUsd === null) c.price = true;
+      sales.push({ day, year: day.slice(0, 4), coin: xrp, name: c.name, issuer: null, kind: c.kind, wallet: from, hash: r.id, units: r.fee, proceeds: r.feeUsd, lots, fee: files[r.k].name });
+    }
+    return quietly(from, received);
+  };
+  const fromFile = (r) => {
+    const here = at(account(r.k), xrp);
+    if (r.kind === 'buy') here.add({ units: r.units, cost: r.usd, day: usDay(r.at), at: r.at, order: order++ });
+    else if (r.kind === 'sell') quietly(account(r.k), r.units);
+    else if (r.kind === 'out') for (const lot of leaving(r, r.units)) at(AWAY, xrp).add(lot); // to an account the page doesn't know, which may be yours
+    else for (const lot of quietly(AWAY, r.units)) here.add(lot);
+  };
+  let next = 0;
   for (const t of list) {
+    while (next < rows.length && rows[next].at <= t.at) fromFile(rows[next++]);
     const bought = [];
     for (const o of t.own) move(o.coin, o.units, o.from, o.to);
     for (const m of t.rest) {
@@ -113,6 +162,12 @@ export function usGains(reports, answers = {}) {
         c.sold += units; if (usd === null) c.price = true;
         sales.push({ day: t.day, year: t.day.slice(0, 4), coin: m.coin, name: c.name, issuer: c.issuer, kind: c.kind, wallet: m.wallet, hash: t.hash, units, proceeds: usd, lots: take(m.wallet, m.coin, units) });
       };
+      if (m.link) {
+        const { row, k, j } = m.link;
+        if (row.kind === 'out') { const lots = leaving({ ...row, k, j }, units); if (lots.some((l) => l.cost === null)) c.price = true; for (const lot of lots) at(m.wallet, m.coin).add(lot); }
+        else for (const lot of take(m.wallet, m.coin, units)) at(account(k), xrp).add(lot);
+        continue;
+      }
       if (!m.item) {
         if ((t.kind === 'in' || t.kind === 'out') && mine.has(t.who)) move(m.coin, units, ...(m.units > 0 ? [AWAY, m.wallet] : [m.wallet, AWAY])); // an escrow, say, from one of the wallets to another
         else if (m.units > 0) buy(m.usd); else sell(m.usd);
@@ -126,6 +181,8 @@ export function usGains(reports, answers = {}) {
     }
     for (const [m, lot] of bought) at(m.wallet, m.coin).add(lot); // after the sales, so that a swap can't sell what it's buying
   }
+  while (next < rows.length) fromFile(rows[next++]);
+  if (short.size) return usGains(reports, answers, exchanges, new Set([...skip, ...short])); // those coins were bought before the file begins
 
   coins.forEach((c, i) => {
     c.status = !c.sold && !c.unsaid ? 'kept' : !c.ties ? 'gap' : c.unsaid || c.open ? 'ask' : c.price ? 'price' : c.missing > c.sold * 1e-6 ? 'short' : 'ok';
@@ -149,7 +206,9 @@ export function usGains(reports, answers = {}) {
     if (q.dir === 'out' || c.unsaid || c.sold) questions.push({ ...q, items: q.items.map(({ now, ...i }) => ({ ...i, answered: now !== null })), answered: q.items.every((i) => i.now !== null) });
   }
   return {
-    small, income: income.reverse(), open: questions.filter((q) => !q.answered).length, questions: questions.sort((a, b) => (b.usd ?? Infinity) - (a.usd ?? Infinity)),
+    small, income: income.reverse(),
+    files: files.map((f, k) => { const n = (kind) => f.rows.filter((r) => r.kind === kind).length, linked = (kind) => f.rows.filter((r) => r.kind === kind && r.link).length;
+      return { name: f.name, file: f.file, bought: n('buy'), sold: n('sell'), out: n('out'), traced: linked('out'), in: n('in'), back: linked('in'), early: early[k], rows: f.rows.map(({ link, ...x }) => ({ ...x, wallet: link ? link.m.wallet : null })) }; }), open: questions.filter((q) => !q.answered).length, questions: questions.sort((a, b) => (b.usd ?? Infinity) - (a.usd ?? Infinity)),
     coins: coins.map(({ sold, missing, open, unsaid, price, ...c }) => c), sales: lines.reverse(),
   };
 }
