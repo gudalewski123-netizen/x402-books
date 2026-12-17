@@ -1,0 +1,7 @@
+# Never upload these. Railway's tool skips .gitignore when the folder isn't a git repo, so they are listed here too.
+.env
+.env.*
+node_modules
+.claude
+.DS_Store
+paid-report-*.json

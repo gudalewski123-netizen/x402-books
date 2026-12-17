@@ -1,0 +1,56 @@
+// Checks a running copy from the outside: npm run live:check -- https://your-address
+// Never pays for anything. Exits with an error if any check fails.
+import { walletProblems } from '../src/wallet.js';
+import { RLUSD_CODE, RLUSD_ISSUER } from '../src/constants.js';
+
+const base = (process.argv[2] ?? '').replace(/\/+$/, '');
+if (!/^https?:\/\/[^/]+$/.test(base)) { console.error('Give the address to check, such as https://books.example.com'); process.exit(2); }
+const local = /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(base);
+const MERCHANT = 'rnFHPGmgTLSg7hjzfr8wiHaTdTh3PijrZZ';
+const asks = `address=${MERCHANT}&days=365`;
+let failed = 0;
+const say = (ok, text) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${text}`); };
+const get = (path, init) => fetch(base + path, { redirect: 'manual', signal: AbortSignal.timeout(60_000), ...init });
+const step = async (name, fn) => { try { await fn(); } catch (e) { say(false, `${name}: ${e.cause?.code ?? e.message}`); } };
+
+await step('Reach the app', async () => {
+  say(base.startsWith('https://') || local, 'Uses https');
+  const r = await get('/healthz'); say(r.status === 200, `Health check answers (${r.status})`);
+  const fake = '203.0.113.77', tricked = (await (await get('/healthz', { headers: { 'X-Real-IP': fake, 'X-Forwarded-For': fake } })).json()).you;
+  const { you } = await r.json();
+  say(tricked !== fake, `A visitor can't fake their address${tricked === fake ? ': the free limit can be dodged' : ''}`);
+  say(local || !/^(::ffff:)?(10\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|127\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|f[cd])/i.test(you), `Visitors are told apart (it sees this computer as ${/:/.test(you) ? 'an IPv6 address' : you.replace(/\d+$/, 'x')})`);
+});
+await step('Page', async () => {
+  const r = await get('/'); say(r.status === 200 && /<title>x402 Books/.test(await r.text()), 'Page loads');
+  say(/default-src 'self'/.test(r.headers.get('content-security-policy') ?? ''), 'Page security headers are set');
+  for (const p of ['/.env', '/package.json', '/src/server.js']) { const s = (await get(p)).status; if (s !== 404) say(false, `${p} must not be public (${s})`); }
+});
+await step('Free report', async () => {
+  const t = Date.now(), r = await get(`/api/report?${asks}`), b = await r.json();
+  say(r.status === 200 && b.summary?.sales.count > 0, `Reads the live ledger: ${b.summary ? `${b.summary.sales.count} sales in ${((Date.now() - t) / 1000).toFixed(1)}s` : b.error}`);
+  const x = Buffer.from(await (await get(`/api/report.xlsx?${asks}`)).arrayBuffer()); say(x.subarray(0, 2).toString() === 'PK', 'Excel file downloads');
+});
+await step('Pool report', async () => {
+  say((await get('/pools')).status === 200, 'Pools page loads');
+  const r = await get(`/api/pools?address=${MERCHANT}`), b = await r.json(); say(r.status === 200 && Array.isArray(b.pools), `Reads pools from the live ledger${b.error ? `: ${b.error}` : ''}`);
+});
+await step('Paid report', async () => {
+  const r = await get(`/v1/report?${asks}`), b = await r.json();
+  if (r.status === 503 && /not switched on/.test(b.error)) return console.log('--    Paid endpoint is off. Set PAY_TO and PAY_NETWORK when you are ready, and look in the logs if you already have.');
+  say(r.status === 402, `Asks agents to pay (${r.status})`);
+  const a = b.accepts[0], live = a.network === 'xrpl:0';
+  console.log(`--    ${live ? 'REAL MONEY' : 'Test money only'}: ${live ? `${a.amount} RLUSD` : `${Number(a.amount) / 1e6} test XRP`} per report, paid to ${a.payTo}`);
+  if (live) {
+    say(a.asset === RLUSD_CODE && a.extra?.issuer === RLUSD_ISSUER, 'Priced in official RLUSD');
+    const problems = await walletProblems(a.payTo); say(!problems.length, `Receiving wallet can take RLUSD${problems.length ? `: ${problems.join(' ')}` : ''}`);
+  }
+  const kinds = (await (await fetch(`https://xrpl-facilitator-${live ? 'mainnet' : 'testnet'}.t54.ai/supported`, { signal: AbortSignal.timeout(15_000) })).json()).kinds;
+  say(kinds.some((k) => k.network === a.network && k.scheme === a.scheme), 'The payment service supports this network');
+  say(local || b.resource.url.startsWith(`${base}/v1/report`), `Quotes name the right address (${b.resource.url.split('?')[0]})`);
+  const w = await (await get('/.well-known/x402')).json(); say(w.wallet === a.payTo && w.resources[0].accepts[0].amount === a.amount, 'Listing file matches the quote');
+  say((await get(`/v1/report?${asks}`, { method: 'HEAD' })).status === 405, 'A request that could not carry a report is refused');
+  say((await get(`/v1/report/?${asks}`)).status === 402 && (await get(`/v1/report?${asks}`, { headers: { 'PAYMENT-SIGNATURE': 'x' } })).status === 400, 'No free reports by changing the path or faking a payment');
+});
+console.log(failed ? `\n${failed} check${failed > 1 ? 's' : ''} failed.` : '\nAll checks passed.');
+process.exit(failed ? 1 : 0);

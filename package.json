@@ -1,0 +1,30 @@
+{
+  "name": "x402-books",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Free reports for the XRP Ledger: pool earnings against holding, and books for x402 payments",
+  "license": "MIT",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node --test test/*.test.js",
+    "testnet:setup": "node scripts/testnet-setup.mjs",
+    "testnet:buy": "node --env-file=.env scripts/testnet-buy.mjs",
+    "wallet:check": "node scripts/wallet-check.mjs",
+    "live:check": "node scripts/live-check.mjs",
+    "live:buy": "node scripts/live-buy.mjs"
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "dependencies": {
+    "bignumber.js": "^9.3.1",
+    "express": "^5.3.0",
+    "fflate": "^0.8.2",
+    "x402-xrpl": "^0.3.4",
+    "xrpl": "^4.7.0"
+  },
+  "devDependencies": {
+    "railway": "^3.23.1"
+  }
+}

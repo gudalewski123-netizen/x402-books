@@ -1,0 +1,55 @@
+export const $ = (id) => document.getElementById(id);
+// Every value from the ledger goes in as text, never as markup.
+export const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k !== null)); return n; };
+export const usd = (v) => {
+  if (v === null) return 'No price';
+  const n = Number(v);
+  return n !== 0 && Math.abs(n) < 0.01 ? `$${n.toLocaleString('en-US', { maximumSignificantDigits: 2 })}` : n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+};
+export const amount = (v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 8 });
+export const pct = (v) => (v === null ? 'None' : v > 0 && v < 0.01 ? 'Under 1%' : v < 1 && v > 0.99 ? 'Over 99%' : `${Math.round(v * 100)}%`);
+export const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+export const when = (iso) => iso.slice(0, 16).replace('T', ' ');
+export const short = (a) => `${a.slice(0, 8)}…${a.slice(-4)}`;
+export const account = (a) => el('a', { href: `https://livenet.xrpl.org/accounts/${a}`, target: '_blank', rel: 'noopener noreferrer', title: a }, short(a));
+export const cell = (v, cls = '') => el('td', { className: cls }, v);
+
+export function table(heads, rows, foot) {
+  const t = el('table', {}, el('thead', {}, el('tr', {}, ...heads.map(([h, c = '']) => el('th', { className: c, scope: 'col' }, h)))), el('tbody', {}, ...rows.map((r) => el('tr', {}, ...r))));
+  if (foot) t.append(el('tfoot', {}, el('tr', {}, ...foot)));
+  return el('div', { className: 'scroll', tabIndex: 0 }, t);
+}
+
+export const flag = (label, value, meaning) => el('div', {}, el('dt', {}, label), el('dd', {}, value), el('dd', {}, meaning));
+
+/**
+ * Connects the form to one kind of report: checks for a pasted secret, asks the server, shows the answer. `ask` gives the
+ * request's path and query from the address; `show` draws the report. Returns a function that runs it.
+ */
+export function connect(ask, show) {
+  let latest = 0;
+  async function run() {
+    const address = $('address').value.trim(), mine = ++latest;
+    if (/^(s[A-Za-z0-9]{20,}|([a-z]+\s+){5,}[a-z]+)$/i.test(address) && !/^r/.test(address)) {
+      $('address').value = ''; $('result').hidden = true; $('message').className = 'error';
+      $('message').textContent = 'That looked like a wallet secret, so it was cleared and not sent. Addresses start with r.';
+      return;
+    }
+    const { path, query } = ask(address);
+    $('message').className = ''; $('message').textContent = 'Reading the ledger. Busy addresses can take up to half a minute.';
+    $('result').hidden = true; $('go').disabled = true;
+    try {
+      const res = await fetch(`${path}?${new URLSearchParams({ address, ...query })}`);
+      const body = await res.json();
+      if (mine !== latest) return;
+      if (!res.ok) throw new Error(body.error);
+      show(body, query); $('message').textContent = ''; $('result').hidden = false;
+    } catch (e) {
+      if (mine !== latest) return;
+      $('message').className = 'error';
+      $('message').textContent = e instanceof TypeError ? 'Couldn\'t reach the server. Check your connection and try again.' : e.message;
+    } finally { if (mine === latest) $('go').disabled = false; }
+  }
+  $('form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+  return run;
+}

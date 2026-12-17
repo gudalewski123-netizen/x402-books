@@ -1,0 +1,84 @@
+# x402 Books
+
+Two free reports for the XRP Ledger. Paste a public address and read the answer. There is no sign-up, and neither report ever
+needs a wallet secret.
+
+**[Pool earnings](https://x402-books-production.up.railway.app/pools)** shows whether funding a pool beat holding the same coins.
+**[x402 payments](https://x402-books-production.up.railway.app)** turns an address's x402 payments into books.
+
+![The pool earnings report, showing fees earned, price moves and the result against holding](docs/pool-earnings.png)
+
+## Pool earnings
+
+A pool's fee rate doesn't tell you whether you came out ahead, because a pool sells whichever coin is rising. For each pool a
+wallet is in now, the report shows:
+
+- the fees it earned
+- what price moves cost
+- the difference against holding the same coins
+- the coins that went in, came out and are there now
+
+It reads everything from the ledger itself, not from a data provider. [How it is worked out](docs/pools-design.md) covers the
+method and what it can't tell.
+
+**Check the figures yourself.** `scripts/check-pools.py` works them out a second way, in another language and from different
+ledger data. It agreed on all 102 real positions compared before launch.
+
+```bash
+python3 scripts/check-pools.py rADDRESS https://x402-books-production.up.railway.app
+```
+
+The same report as JSON: `GET /api/pools?address=r...`
+
+## x402 payments
+
+Every x402 payment to or from an address, with dates, US dollar values, who is paying, an Excel file and draft monthly journal
+entries. An AI agent can buy the same report at `GET /v1/report?address=r...&days=30` when the site's owner has switched
+payments on. They are off on the site above.
+
+## Run it
+
+You need Node 22.
+
+```bash
+npm install
+npm test
+npm start
+```
+
+Then open http://localhost:4020. To put your own copy online or sell reports to agents, see [docs/hosting.md](docs/hosting.md).
+
+To try a paid report on the XRPL test network, run these. Setup makes two throwaway Testnet wallets with no real value and saves
+them in `.env`. Don't share that file.
+
+```bash
+npm run testnet:setup
+npm start
+npm run testnet:buy
+```
+
+## What to know
+
+- **Pools:** only pools the wallet is in now are covered. A pool needs XRP or official RLUSD or USDC in it for dollar figures.
+  Reading stops after 25 seconds, and asking again carries on from there.
+- **Not tax or investment advice.** The pool report doesn't work out tax.
+- **x402 payments:** a scan stops at about 6,000 ledger entries or 20 seconds, and the report says how far back it got.
+- **Free use:** 20 new reports per visitor every 10 minutes, and 4 being made at once. Paying agents get up to 10 at
+  once. Set in `src/server.js`.
+- **Claw Credit** is an estimate based on who first funded a wallet. The funding wallets are listed in
+  `src/constants.js` and will go out of date as new ones appear.
+- **XRP prices** are Kraken daily closes, which go back about two years.
+- **Paid reports** can be collected again for an hour with the same signature. A restart forgets this, but first finishes
+  any sale in progress.
+- **One copy only.** Price quotes are kept in memory, so two copies would not recognise each other's.
+- **Node 22** gets security fixes until 30 April 2027. Move to a newer version before then.
+- **Journal entries** are drafts. They leave out gains and losses on XRP spent, which need your cost basis.
+
+## Contributing
+
+Bug reports and pull requests are welcome. If a pool looks wrong, please include its address and the ledger number from the JSON
+report. Run `npm test` before sending a change.
+
+Written with [Claude Code](https://claude.com/claude-code), an AI coding tool.
+
+[MIT licence](LICENSE)
