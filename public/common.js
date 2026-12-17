@@ -6,6 +6,7 @@ export const usd = (v) => {
   const n = Number(v);
   return n !== 0 && Math.abs(n) < 0.01 ? `$${n.toLocaleString('en-US', { maximumSignificantDigits: 2 })}` : n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 };
+export const gbp = (v) => (v === null ? 'No price' : Number(v).toLocaleString('en-GB', { style: 'currency', currency: 'GBP' }));
 export const amount = (v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 8 });
 export const pct = (v) => (v === null ? 'None' : v > 0 && v < 0.01 ? 'Under 1%' : v < 1 && v > 0.99 ? 'Over 99%' : `${Math.round(v * 100)}%`);
 export const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -24,9 +25,10 @@ export const flag = (label, value, meaning) => el('div', {}, el('dt', {}, label)
 
 /**
  * Connects the form to one kind of report: checks for a pasted secret, asks the server, shows the answer. `ask` gives the
- * request's path and query from the address; `show` draws the report. Returns a function that runs it.
+ * request's path and query from the address; `show` draws the report. Returns a function that runs it. Where a report can take
+ * several goes, `waiting` gives the words to show while it asks again, or null once there is a report to draw.
  */
-export function connect(ask, show) {
+export function connect(ask, show, waiting = () => null) {
   let latest = 0;
   async function run() {
     const address = $('address').value.trim(), mine = ++latest;
@@ -39,10 +41,17 @@ export function connect(ask, show) {
     $('message').className = ''; $('message').textContent = 'Reading the ledger. Busy addresses can take up to half a minute.';
     $('result').hidden = true; $('go').disabled = true;
     try {
-      const res = await fetch(`${path}?${new URLSearchParams({ address, ...query })}`);
-      const body = await res.json();
-      if (mine !== latest) return;
-      if (!res.ok) throw new Error(body.error);
+      let body;
+      for (let go = 1; ; go++) {
+        const res = await fetch(`${path}?${new URLSearchParams({ address, ...query })}`);
+        body = await res.json();
+        if (mine !== latest) return;
+        if (!res.ok) throw new Error(body.error);
+        const wait = waiting(body);
+        if (!wait) break;
+        if (go === 8) throw new Error('This wallet has a very long history and it isn\'t finished. Press the button again to carry on from here.');
+        $('message').textContent = wait;
+      }
       show(body, query); $('message').textContent = ''; $('result').hidden = false;
     } catch (e) {
       if (mine !== latest) return;

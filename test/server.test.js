@@ -172,3 +172,19 @@ test('an unfinished pool report is not kept, so trying again really tries again'
     assert.equal(await get(), false); assert.equal(await get(), true); assert.equal(await get(), true); assert.equal(n, 2);
   });
 });
+
+// --- the UK tax records
+const records = { address: ME, at: '2026-12-16T12:00:00Z', years: [], rows: [], pools: [], notes: [], complete: true };
+test('tax records come as a page, as data and as an Excel file, from one reading', async () => {
+  let made = 0; await withServer({ tax: async () => { made++; return records; } }, async (u) => {
+    assert.match(await (await fetch(`${u}/tax`)).text(), /<title>UK tax records/); assert.deepEqual(await (await fetch(`${u}/api/tax?address=${ME}`)).json(), records);
+    const x = await fetch(`${u}/api/tax.xlsx?address=${ME}`); assert.match(x.headers.get('content-disposition'), /uk-pool-records-rnFHPGmg-2026-12-16\.xlsx/); assert.equal(Buffer.from(await x.arrayBuffer()).subarray(0, 2).toString(), 'PK'); assert.equal(made, 1);
+  });
+});
+test('unfinished tax records are never kept or put in an Excel file', async () => {
+  let made = 0; await withServer({ tax: async () => { made++; return { ...records, complete: false, readTo: '2025-06-02' }; } }, async (u) => {
+    for (let i = 0; i < 2; i++) assert.equal((await (await fetch(`${u}/api/tax?address=${ME}`)).json()).readTo, '2025-06-02'); assert.equal(made, 2);
+    const x = await fetch(`${u}/api/tax.xlsx?address=${ME}`); assert.equal(x.status, 503); assert.match((await x.json()).error, /still being read/);
+  });
+});
+test('tax records refuse a wallet secret', async () => { await withServer({ tax: async () => assert.fail('should not be read') }, async (u) => { const r = await fetch(`${u}/api/tax?address=sEdTM1uX8pu2do5XvTnutH6HsouMaM2`); assert.equal(r.status, 400); assert.match((await r.json()).error, /secret/); }); });

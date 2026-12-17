@@ -17,6 +17,8 @@ function sheet(rows, widths, freeze) {
     if (c === '' || c === null || c === undefined) return '';
     const o = typeof c === 'object' ? c : { v: c };
     const at = `r="${col(i)}${r + 1}" s="${S[o.s ?? 'text']}"`;
+    if (o.f) return `<c ${at} t="str"><f>${esc(o.f)}</f><v></v></c>`; // only ever our own formula
+    if (o.v === '') return `<c ${at}/>`;
     // Text is always an inline string, so nothing from the ledger can become a formula.
     return typeof o.v === 'number' ? `<c ${at}><v>${o.v}</v></c>` : `<c ${at} t="inlineStr"><is><t xml:space="preserve">${esc(o.v)}</t></is></c>`;
   };
@@ -24,8 +26,8 @@ function sheet(rows, widths, freeze) {
   return `${X}<worksheet xmlns="${NS}/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${pane}<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((r, n) => `<row r="${n + 1}">${r.map((c, i) => cell(c, n, i)).join('')}</row>`).join('')}</sheetData><pageSetup orientation="landscape" fitToHeight="0"/></worksheet>`;
 }
 
-const NUMERIC = new Set(['Payments', 'Amount', 'US dollars', 'Debit', 'Credit']);
-const head = (...names) => names.map((v) => ({ v, s: NUMERIC.has(v) ? 'headNum' : 'head' }));
+const NUMERIC = new Set(['Payments', 'Amount', 'US dollars', 'Debit', 'Credit', 'Times joined', 'Times left', 'Pool shares', 'Same day', 'Next 30 days', 'Average', 'Coins entitled to', 'Not worked out']);
+const head = (...names) => names.map((v) => ({ v, s: NUMERIC.has(v) || /£/.test(v) ? 'headNum' : 'head' }));
 
 function summaryRows(r) {
   const { summary: s, flags: f } = r;
@@ -61,6 +63,43 @@ export function toWorkbook(r) {
       ...r.journal.map((l) => [serial(`${l.date}T00:00:00Z`, 'date'), l.ref, l.account, num(l.debit, 'money'), num(l.credit, 'money'), l.note])],
     [12, 22, 34, 14, 14, 62], true),
   };
+  return book(sheets);
+}
+
+/** Every pool join and exit in sterling. The Joins sheet has a blank column for what the coins cost, which the ledger can't show. */
+export function toTaxWorkbook(r) {
+  const link = (hash) => `https://livenet.xrpl.org/transactions/${hash}`, day = (x) => serial(`${x.day}T00:00:00Z`, 'date');
+  const coins = (kind) => r.rows.filter((x) => x.kind === kind).flatMap((x) => x.coins.map((c) => ({ ...x, ...c, pool: x.name, value: c.gbp })));
+  const start = (x) => [day(x), x.year, x.pool, x.name, x.issuer ?? '', num(Math.abs(x.units)), num(x.value, 'money')];
+  return book({
+    Summary: sheet([
+      [{ v: 'UK pool records', s: 'title' }], ['Address', r.address], ['Read at (UTC)', when(r.at)], [],
+      head('Tax year', 'Times joined', 'Coins put in £', 'Times left', 'Coins taken out £', 'Cost of shares £', 'Gain or loss £', 'Not worked out'),
+      ...r.years.map((y) => [y.year, num(y.joins, 'int'), num(y.given, 'money'), num(y.exits, 'int'), num(y.proceeds, 'money'), num(y.cost, 'money'), num(y.gain, 'money'), num(y.leftOut, 'int')]), [],
+      head('Pool', 'Gain worked out', 'In it now', 'Pool account'),
+      ...r.pools.map((p) => [p.name, p.status === 'ok' ? 'Yes' : 'No', p.left ? 'No' : 'Yes', p.amm]), [],
+      head('Notes'), ...[...r.notes, ...TAX_NOTES].map((n) => [n]),
+    ], [24, 16, 18, 14, 18, 18, 16, 16]),
+    Joins: sheet([head('Date (UK)', 'Tax year', 'Pool', 'Coin', 'Issuer', 'Amount', 'Value £', 'What it cost £', 'Gain or loss £', 'Coins entitled to', 'Transaction'),
+      ...coins('join').map((x, i) => [...start(x), { v: '', s: 'money' }, { f: `IF(H${i + 2}="","",G${i + 2}-H${i + 2})`, s: 'money' }, num(x.entitled), link(x.hash)])], [12, 10, 22, 12, 38, 18, 14, 16, 16, 18, 100], true),
+    Exits: sheet([head('Date (UK)', 'Tax year', 'Pool', 'Pool shares', 'Coins taken out £', 'Cost of shares £', 'Gain or loss £', 'Same day', 'Next 30 days', 'Average', 'Transaction'),
+      ...r.rows.filter((x) => x.kind === 'leave').map((x) => [day(x), x.year, x.name, num(-x.shares), num(x.gbp, 'money'), num(x.cost, 'money'), num(x.gain, 'money'), num(x.matched?.sameDay), num(x.matched?.within30), num(x.matched?.average), link(x.hash)])], [12, 10, 22, 20, 18, 18, 16, 18, 18, 18, 100], true),
+    'Coins received': sheet([head('Date (UK)', 'Tax year', 'Pool', 'Coin', 'Issuer', 'Amount', 'Value £', 'Transaction'),
+      ...coins('leave').map((x) => [...start(x), link(x.hash)])], [12, 10, 22, 12, 38, 18, 14, 100], true),
+  });
+}
+const TAX_NOTES = [
+  'Joining a pool is treated as selling the coins that go in, and leaving as selling the pool shares, as in HMRC\'s examples CRYPTO61674 and CRYPTO61680. Whether that applies depends on the facts.',
+  'Pool shares are matched to the same day first, then the next 30 days, then the average cost.',
+  'A gain on joining needs what the coins cost. Enter it in the Joins sheet and the gain fills in.',
+  'Coins received on leaving are new purchases at the value shown.',
+  'XRP is valued at the Kraken XRP/GBP daily close and the other coin at the pool\'s own rate a few seconds after the transaction. In a pool of two ordinary tokens, one is valued through its own XRP pool.',
+  'In the summary, coins taken out, cost and gain leave out anything not worked out.',
+  'Covers this wallet only. Network fees are not included.',
+  'A record to check, not tax advice.',
+];
+
+function book(sheets) {
   const names = Object.keys(sheets);
   const xf = (numFmt, font, extra = '', inner = '') => `<xf numFmtId="${numFmt}" fontId="${font}" fillId="0" borderId="${extra}" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"${inner ? ' applyAlignment="1">' + inner + '</xf>' : '/>'}`;
   const files = {

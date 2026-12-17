@@ -55,6 +55,13 @@ npx @railway/cli up
 npx @railway/cli config apply
 ```
 
+**See how much it is used:** each line is one day's running total of pages opened, reports made and people who made one. A restart
+starts a new total.
+
+```bash
+npx @railway/cli logs --lines 5000 --filter usage
+```
+
 **Undo a bad update:** open the earlier deployment in Railway and choose Rollback. The trial keeps earlier ones for 24
 hours and the Hobby plan for 72.
 

@@ -5,7 +5,7 @@ import { DOLLARS } from './constants.js';
 
 const MAX_PAGES = 25, MAX_POOLS = 60, MAX_STEPS = 60, AT_ONCE = 6;
 /** Runs `fn` over a list, `n` at a time, and keeps the order. */
-async function several(list, n, fn) {
+export async function several(list, n, fn) {
   const todo = [...list.entries()], done = [];
   await Promise.all(Array.from({ length: n }, async () => { for (let t; (t = todo.shift());) done[t[0]] = await fn(t[1]); }));
   return done;
@@ -18,28 +18,30 @@ async function several(list, n, fn) {
 export function remember(call, max = 3000) {
   const kept = new Map();
   return async (method, p) => {
-    const key = method === 'tx' ? p.transaction : method === 'amm_info' && Number.isInteger(p.ledger_index) ? `${p.amm_account}@${p.ledger_index}` : null;
+    const key = method === 'tx' ? p.transaction : method === 'amm_info' && Number.isInteger(p.ledger_index) ? `${p.amm_account ?? [p.asset, p.asset2].map(coinKey)}@${p.ledger_index}` : null;
     if (key && kept.has(key)) return kept.get(key);
     const r = await call(method, p);
     if (key && (method === 'tx' ? r.validated && r.meta : r.amm)) { kept.set(key, r); if (kept.size > max) kept.delete(kept.keys().next().value); }
     return r;
   };
 }
-const history = remember(rpc);
+export const history = remember(rpc);
 
 const JOIN_OR_LEAVE = new Set(['AMMCreate', 'AMMDeposit', 'AMMWithdraw']);
-const DUST = 1e-9; // a share this small next to the one after it is a rounding leftover, so it counts as zero
+export const DUST = 1e-9; // a share this small next to the one after it is a rounding leftover, so it counts as zero
 
-const cents = (v) => Math.round(v * 100) / 100 + 0; // + 0 turns -0 into 0
+export const cents = (v) => Math.round(v * 100) / 100 + 0; // + 0 turns -0 into 0
 const isXrp = (c) => c.currency === 'XRP' && !c.issuer;
+/** Whether a pool holds nothing with a price of its own: no XRP and no official dollar token. */
+export const twoTokens = (pool) => !pool.coins.some((c) => isXrp(c) || dollarName(c));
 const dollarName = (c) => DOLLARS.get(`${c.currency}.${c.issuer}`);
-function coinName(c) {
+export function coinName(c) {
   if (isXrp(c)) return 'XRP';
   const name = codeName(c.currency ?? '');
   return dollarName(c) ?? (['RLUSD', 'USDC', 'XRP'].includes(name) ? `${name} (not official)` : name);
 }
 
-function readPool(amm) {
+export function readPool(amm) {
   const side = (a) => {
     if (typeof a === 'string') return { coin: { currency: 'XRP' }, held: Number(a) / 1e6 };
     if (!a?.currency) throw new Error('This pool holds a kind of token the report can\'t read');
@@ -51,12 +53,12 @@ function readPool(amm) {
 /** What one share is worth in the pool's own terms. Trades can't change it, except through the fees they pay. */
 const growth = (pool) => Math.sqrt(pool.held[0] * pool.held[1]) / pool.shares;
 
-/** Dollars for one of each coin: XRP at the day's close and the other coin at the pool's rate, or from an official dollar token. */
-function dollarsEach(pool, prices, date) {
-  const anchor = pool.coins.findIndex(isXrp), known = anchor >= 0 ? anchor : pool.coins.findIndex(dollarName);
-  const one = known >= 0 ? prices.usd(anchor >= 0 ? 'XRP' : 'RLUSD', 1, date) : null;
+/** What one of each coin was worth, in dollars or pounds (`money`): XRP at the day's close and the other coin at the pool's rate, or from an official dollar token. `pool.via` can say what one of two ordinary tokens was worth in XRP. */
+export function worthEach(pool, prices, date, money = 'usd') {
+  const anchor = pool.via?.i ?? pool.coins.findIndex(isXrp), known = anchor >= 0 ? anchor : pool.coins.findIndex(dollarName);
+  const one = known >= 0 ? prices[money](anchor >= 0 ? 'XRP' : 'RLUSD', 1, date) : null;
   if (!one) return null;
-  const each = [0, 0]; each[known] = Number(one); each[1 - known] = each[known] * pool.held[known] / pool.held[1 - known];
+  const each = [0, 0]; each[known] = Number(one) * (pool.via?.xrp ?? 1); each[1 - known] = each[known] * pool.held[known] / pool.held[1 - known];
   return each;
 }
 
@@ -73,11 +75,13 @@ function shareChange(meta, wallet, amm) {
   return null;
 }
 
-/** The wallet's own change in one coin. A token's issuer holds none of it, so its change shows up as what it owes others. */
-function coinChange(tx, coin, wallet) {
-  const mine = getBalanceChanges(tx.meta).find((c) => c.account === wallet)?.balances ?? [];
-  if (isXrp(coin)) return Number(mine.find((b) => b.currency === 'XRP' && !b.issuer)?.value ?? 0) + (tx.tx_json.Account === wallet ? Number(tx.tx_json.Fee) / 1e6 : 0);
-  return mine.filter((b) => b.currency === coin.currency && (coin.issuer === wallet ? b.issuer : b.issuer === coin.issuer)).reduce((t, b) => t + Number(b.value), 0);
+/** Every balance one transaction changed for a wallet, and the network fee it paid. */
+export const walletChanges = (tx, wallet) => ({ wallet, fee: tx.tx_json.Account === wallet ? Number(tx.tx_json.Fee) / 1e6 : 0, balances: getBalanceChanges(tx.meta).find((c) => c.account === wallet)?.balances ?? [] });
+
+/** The wallet's own change in one coin, before the network fee. A token's issuer holds none of it, so its change shows up as what it owes others. */
+export function coinChange({ wallet, fee, balances }, coin) {
+  if (isXrp(coin)) return Number(balances.find((b) => b.currency === 'XRP' && !b.issuer)?.value ?? 0) + fee;
+  return balances.filter((b) => b.currency === coin.currency && (coin.issuer === wallet ? b.issuer : b.issuer === coin.issuer)).reduce((t, b) => t + Number(b.value), 0);
 }
 
 /** Follows the wallet's share record back to when it was last zero. Returns the changes, oldest first, or why it couldn't. */
@@ -92,7 +96,7 @@ async function follow({ address, amm, currency, coins, ledger, call, late }) {
     const shares = step.after - step.before;
     if (shares !== 0) {
       if (!JOIN_OR_LEAVE.has(tx.tx_json.TransactionType)) return { status: 'moved' };
-      changes.unshift({ shares, ledger: tx.ledger_index, date: tx.close_time_iso, hash, coins: coins.map((c) => coinChange(tx, c, address)) });
+      changes.unshift({ shares, ledger: tx.ledger_index, date: tx.close_time_iso, hash, coins: coins.map((c) => coinChange(walletChanges(tx, address), c)) });
     }
     if (Math.abs(step.before) <= DUST * Math.abs(step.after)) return { status: 'ok', changes };
     hash = step.earlier;
@@ -113,8 +117,11 @@ function work(changes, nowHeld, poolNow) {
   return { put, out, fees };
 }
 
+/** Servers may list a pool's two coins in either order, so put them in the order of another reading of it. */
+export function lineUp(pool, like) { if (coinKey(pool.coins[0]) !== coinKey(like.coins[0])) { pool.coins.reverse(); pool.held.reverse(); if (pool.via) pool.via.i = 1 - pool.via.i; } }
+
 async function poolRow({ address, line, pool, ledger, at, prices, call, late }) {
-  const nowHeld = pool.held.map((h) => (h * line.shares) / pool.shares), each = dollarsEach(pool, prices, at);
+  const nowHeld = pool.held.map((h) => (h * line.shares) / pool.shares), each = worthEach(pool, prices, at);
   const worth = (units, rate = each) => units.reduce((t, u, i) => t + u * rate[i], 0);
   const row = { amm: line.amm, name: pool.coins.map(coinName).join(' / '), shareOfPool: line.shares / pool.shares, since: null, status: 'unread', changes: null,
     coins: pool.coins.map((c, i) => ({ name: coinName(c), issuer: c.issuer ?? null, put: null, out: null, now: nowHeld[i] })),
@@ -126,8 +133,7 @@ async function poolRow({ address, line, pool, ledger, at, prices, call, late }) 
     const r = late() ? {} : await call('amm_info', { amm_account: line.amm, ledger_index: c.ledger });
     if (!r.amm) { row.status = 'unread'; return; }
     c.pool = readPool(r.amm);
-    // Servers may list the two coins in either order, so line them up with today's.
-    if (coinKey(c.pool.coins[0]) !== coinKey(pool.coins[0])) { c.pool.coins.reverse(); c.pool.held.reverse(); }
+    lineUp(c.pool, pool);
   });
   if (row.status !== 'ok') return row;
   const { put, out, fees } = work(changes, nowHeld, pool);
@@ -136,7 +142,7 @@ async function poolRow({ address, line, pool, ledger, at, prices, call, late }) 
   if (!each) { row.status = 'unpriced'; return row; }
   const then = (pick) => {
     let total = 0;
-    for (const c of changes.filter(pick)) { const rate = dollarsEach(c.pool, prices, c.date); if (!rate) return null; total += Math.abs(worth(c.coins, rate)); }
+    for (const c of changes.filter(pick)) { const rate = worthEach(c.pool, prices, c.date); if (!rate) return null; total += Math.abs(worth(c.coins, rate)); }
     return cents(total);
   };
   // Round once, then get the rest by adding up, so that every row foots.
@@ -146,7 +152,7 @@ async function poolRow({ address, line, pool, ledger, at, prices, call, late }) 
   u.putThen = then((c) => c.shares > 0); u.outThen = then((c) => c.shares < 0);
   return row;
 }
-const coinKey = (c) => `${c.currency}.${c.issuer ?? ''}`;
+export const coinKey = (c) => `${c.currency}.${c.issuer ?? ''}`;
 
 const WHY = {
   moved: 'shares arrived or left some other way than joining or leaving the pool',
@@ -155,9 +161,8 @@ const WHY = {
   unpriced: 'there was no dollar price for either coin',
 };
 
-/** For every pool a wallet is in now: fees earned, what price moves cost, and the difference against holding the same coins. */
-export async function poolReport(address, { call = history, prices, at = new Date().toISOString(), maxMs = 25_000 }) {
-  const started = Date.now(), late = () => Date.now() - started >= maxMs;
+/** Every pool share a wallet holds, and the ledger that was read. `marker` is left over when there were too many tokens to read. */
+export async function sharesHeld(address, call, late) {
   const found = [];
   let ledger = 'validated', marker, pages = 0;
   do {
@@ -167,6 +172,13 @@ export async function poolReport(address, { call = history, prices, at = new Dat
     ledger = r.ledger_index ?? ledger; marker = r.marker;
     for (const l of r.lines) if (/^03[0-9A-F]{38}$/.test(l.currency) && Number(l.balance) > 0) found.push({ amm: l.account, currency: l.currency, shares: Number(l.balance) });
   } while (marker && ++pages < MAX_PAGES && !late());
+  return { ledger, found, marker };
+}
+
+/** For every pool a wallet is in now: fees earned, what price moves cost, and the difference against holding the same coins. */
+export async function poolReport(address, { call = history, prices, at = new Date().toISOString(), maxMs = 25_000 }) {
+  const started = Date.now(), late = () => Date.now() - started >= maxMs;
+  const { ledger, found, marker } = await sharesHeld(address, call, late);
 
   let failed = 0;
   const open = (await several(found.slice(0, MAX_POOLS), AT_ONCE, async (line) => {
@@ -175,7 +187,7 @@ export async function poolReport(address, { call = history, prices, at = new Dat
     try { return { line, pool: readPool(r.amm) }; } catch { failed++; return null; }
   })).filter(Boolean);
   // Biggest first, so that if time runs out it is the small ones that are missing.
-  const size = ({ line, pool }) => { const e = dollarsEach(pool, prices, at); return e ? (pool.held[0] * e[0] * line.shares) / pool.shares : 0; };
+  const size = ({ line, pool }) => { const e = worthEach(pool, prices, at); return e ? (pool.held[0] * e[0] * line.shares) / pool.shares : 0; };
   open.sort((a, b) => size(b) - size(a));
   const pools = await several(open, AT_ONCE, (o) => poolRow({ address, ...o, ledger, at, prices, call, late }));
 

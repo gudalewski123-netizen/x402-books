@@ -1,29 +1,43 @@
+import { readFileSync } from 'node:fs';
 import BigNumber from 'bignumber.js';
 
 const dayOf = (iso) => iso.slice(0, 10);
 
-/** rows: Kraken daily candles, [unix day start, open, high, low, close, ...] */
-export function makePrices(rows) {
-  const close = new Map(rows.map((r) => [new Date(r[0] * 1000).toISOString().slice(0, 10), r[4]]));
+const closes = (rows, old) => new Map([...old, ...rows.map((r) => [new Date(r[0] * 1000).toISOString().slice(0, 10), r[4]])]);
+
+/** rows: Kraken daily candles, [unix day start, open, high, low, close, ...]. `old` adds earlier days: { day: [dollars, pounds] }. */
+export function makePrices(rows, poundRows = [], old = {}) {
+  const before = (i) => Object.entries(old).map(([day, v]) => [day, v[i]]);
+  const close = closes(rows, before(0)), pounds = closes(poundRows, before(1));
   return {
     usd(asset, amount, date) {
       if (asset === 'RLUSD' || asset === 'USDC') return new BigNumber(amount);
       const rate = asset === 'XRP' ? close.get(dayOf(date)) : null;
       return rate ? new BigNumber(amount).times(rate) : null;
     },
+    /** Sterling. An official dollar token is turned into pounds at that day's XRP prices in both. */
+    gbp(asset, amount, date) {
+      const gbp = pounds.get(dayOf(date)), usd = close.get(dayOf(date));
+      if (asset === 'XRP') return gbp ? new BigNumber(amount).times(gbp) : null;
+      return (asset === 'RLUSD' || asset === 'USDC') && gbp && usd ? new BigNumber(amount).times(gbp).div(usd) : null;
+    },
   };
 }
 
-let cached = { at: 0, prices: null };
-/** Daily XRP/USD closes. When the feed is down, XRP is listed without a dollar value rather than guessed. */
-export async function loadPrices(fetchFn = fetch) {
-  if (Date.now() - cached.at < 10 * 60_000) return cached.prices;
+// Daily closes saved from before the live feed's 720 days run out: { day: [dollars, pounds] }.
+const OLD = JSON.parse(readFileSync(new URL('./old-prices.json', import.meta.url)));
+const feeds = {};
+async function daily(pair, fetchFn) {
+  const last = feeds[pair] ?? { at: 0, rows: [] };
+  if (Date.now() - last.at < 10 * 60_000) return last.rows;
   try {
-    const res = await fetchFn('https://api.kraken.com/0/public/OHLC?pair=XRPUSD&interval=1440', { signal: AbortSignal.timeout(10_000) });
+    const res = await fetchFn(`https://api.kraken.com/0/public/OHLC?pair=${pair}&interval=1440`, { signal: AbortSignal.timeout(10_000) });
     const rows = Object.values((await res.json()).result).find(Array.isArray);
-    cached = { at: Date.now(), prices: makePrices(rows) };
-    return cached.prices;
-  } catch {
-    return cached.prices ?? makePrices([]);
-  }
+    feeds[pair] = { at: Date.now(), rows };
+    return rows;
+  } catch { return last.rows; }
+}
+/** Daily XRP closes in dollars and pounds. When a feed is down, XRP is listed without a value rather than guessed. */
+export async function loadPrices(fetchFn = fetch) {
+  return makePrices(await daily('XRPUSD', fetchFn), await daily('XRPGBP', fetchFn), OLD);
 }

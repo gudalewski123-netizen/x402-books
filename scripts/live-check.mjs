@@ -35,6 +35,10 @@ await step('Pool report', async () => {
   say((await get('/pools')).status === 200, 'Pools page loads');
   const r = await get(`/api/pools?address=${MERCHANT}`), b = await r.json(); say(r.status === 200 && Array.isArray(b.pools), `Reads pools from the live ledger${b.error ? `: ${b.error}` : ''}`);
 });
+await step('UK tax records', async () => {
+  say((await get('/tax')).status === 200, 'Tax page loads');
+  const r = await get(`/api/tax?address=${MERCHANT}`), b = await r.json(); say(r.status === 200 && Array.isArray(b.rows), `Reads joins and exits from the live ledger${b.error ? `: ${b.error}` : ''}`);
+});
 await step('Paid report', async () => {
   const r = await get(`/v1/report?${asks}`), b = await r.json();
   if (r.status === 503 && /not switched on/.test(b.error)) return console.log('--    Paid endpoint is off. Set PAY_TO and PAY_NETWORK when you are ready, and look in the logs if you already have.');

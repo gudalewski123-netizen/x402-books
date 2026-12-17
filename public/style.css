@@ -53,5 +53,6 @@ tfoot .n span { border-bottom: 3px double var(--ink); padding-bottom: 1px; }
 td a { color: var(--strong); }
 .more { margin: 8px 0 0; font-size: 14px; color: var(--soft); }
 .notes { padding-left: 20px; max-width: 75ch; color: var(--soft); }
+.notes a { color: var(--strong); }
 .notes li { margin: 6px 0; }
-@media (max-width: 560px) { header { padding-top: 24px; } .field { flex: 1 1 100%; } button[type=submit] { width: 100%; justify-content: center; } }
+@media (max-width: 560px) { header { padding-top: 24px; } nav { gap: 16px; font-size: 15px; white-space: nowrap; } .field { flex: 1 1 100%; } button[type=submit] { width: 100%; justify-content: center; } }

@@ -15,7 +15,7 @@ function verdict(t) {
 function show(r) {
   const t = r.totals, ok = r.pools.filter((p) => p.status === 'ok'), others = r.pools.filter((p) => p.status !== 'ok'), out = [];
   out.push(el('div', { className: 'top' }, el('div', {}, el('h2', {}, r.pools.length ? verdict(t) : r.notes.length ? 'No pools found' : 'This wallet isn\'t in any pools now'), el('p', {}, r.example ?? `${r.address}, at ${when(r.at)} UTC`))));
-  if (!r.pools.length) { out.push(el('p', {}, 'Check the address. Pools the wallet has already left aren\'t covered yet.'), ...r.notes.map((n) => el('p', {}, n))); return $('result').replaceChildren(...out); }
+  if (!r.pools.length) { out.push(el('p', {}, 'Check the address. Pools the wallet has already left aren\'t covered here, but UK tax records above lists them.'), ...r.notes.map((n) => el('p', {}, n))); return $('result').replaceChildren(...out); }
   if (r.notes.length && others.length) out.push(el('p', { className: 'warning' }, `${count(others.length, 'pool')} of ${r.pools.length} couldn't be worked out, so the totals leave ${others.length === 1 ? 'it' : 'them'} out.`));
 
   if (ok.length) {
@@ -40,7 +40,7 @@ function show(r) {
     `XRP is valued at the Kraken XRP/USD price for the day${r.xrpUsd ? ` (${usd(r.xrpUsd)} now)` : ''}, and other coins at the pool\'s own rate. You might not get that rate if you sold a thinly traded coin.`,
     ...(t.counted && t.putThen === null ? ['There is no XRP price here for the day some coins went in, so the dollar result since joining isn\'t shown.'] : []),
     'Only pools the wallet is in now are covered. If it left a pool and came back, only the latest stay counts.',
-    'Joining or leaving a pool can count as selling the coins for tax. This report doesn\'t work out tax, and it isn\'t investment advice.',
+    'Joining or leaving a pool can count as selling the coins for tax. This report doesn\'t work out tax. For the UK, see UK tax records above. It isn\'t investment advice.',
     ...r.notes,
   ].map((n) => el('li', {}, n))));
   $('result').replaceChildren(...out);

@@ -3,46 +3,11 @@ import assert from 'node:assert/strict';
 import { makePrices } from '../src/prices.js';
 import { poolReport, remember } from '../src/pools.js';
 import { ME, BUYER, RLUSD } from './helpers.js';
+import { POOL, LP, ledger } from './pool-ledger.js';
 
-const POOL = 'rhWTXC2m2gGGA9WozUaoMm6kLAVPb1tcS3', LP = '03B245BE580EC4F4386A751C084489EC4B514A2F', JOINED = '2026-11-01', LEFT = '2026-11-15', TODAY = '2026-12-16T12:00:00Z';
+const JOINED = '2026-11-01', LEFT = '2026-11-15', TODAY = '2026-12-16T12:00:00Z';
 const close = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what ?? ''} ${a} should be ${b}`);
 const prices = (...days) => makePrices(days.map(([d, p]) => [Date.parse(d) / 1000, 0, 0, 0, p]));
-const trust = (a, b, currency, was, now) => { // a's view of a trust line, stored the way the ledger does it: from the lower account's side
-  const low = a < b, v = (x) => ({ currency, issuer: 'rrrrrrrrrrrrrrrrrrrrBZbvji', value: String(low ? x : -x) });
-  const F = { Balance: v(now), LowLimit: { currency, issuer: low ? a : b, value: '0' }, HighLimit: { currency, issuer: low ? b : a, value: '0' } };
-  return { F, prev: { Balance: v(was) } };
-};
-
-/**
- * A stand-in ledger holding one pool. Each event: { type, date, shares (change), xrp, token (change in the wallet's coins), pool: [xrp, token, all shares] }.
- * `now` is the pool today. Transactions are chained as on the real ledger: each names the one that changed the share line before it.
- */
-function ledger({ events, now, token = RLUSD, wallet = ME, broken = [], extraLines = [], lineKept = false }) {
-  let held = 0; const txs = new Map(), states = new Map([[900, now]]);
-  events.forEach((e, i) => {
-    const was = held; held = Math.round((held + e.shares) * 1e9) / 1e9; const L = 100 + i; states.set(L, e.pool);
-    const fee = e.by === undefined ? 12 : 0, share = trust(wallet, POOL, LP, was, held), nodes = [];
-    nodes.push(was === 0 && !(lineKept && i) ? { CreatedNode: { LedgerEntryType: 'RippleState', LedgerIndex: '1', NewFields: share.F } }
-      : { ModifiedNode: { LedgerEntryType: 'RippleState', LedgerIndex: '1', FinalFields: share.F, PreviousFields: share.prev, PreviousTxnID: `T${i - 1}` } });
-    nodes.push({ ModifiedNode: { LedgerEntryType: 'AccountRoot', LedgerIndex: '2', FinalFields: { Account: wallet, Balance: String(Math.round(1e12 + (e.xrp ?? 0) * 1e6) - fee) }, PreviousFields: { Balance: String(1e12) } } });
-    if (e.token) { const t = token.issuer === wallet ? trust(wallet, POOL, token.currency, 0, e.token) : trust(wallet, token.issuer, token.currency, 1e6, 1e6 + e.token); nodes.push({ ModifiedNode: { LedgerEntryType: 'RippleState', LedgerIndex: '3', FinalFields: t.F, PreviousFields: t.prev } }); }
-    txs.set(`T${i}`, { validated: true, ledger_index: L, close_time_iso: `${e.date}T10:00:00Z`, hash: `T${i}`, tx_json: { TransactionType: e.type, Account: e.by ?? wallet, Fee: '12' }, meta: { TransactionResult: 'tesSUCCESS', AffectedNodes: nodes } });
-  });
-  const calls = [];
-  const call = async (method, p) => {
-    calls.push(method); if (broken.includes(method)) return { error: 'noNetwork' };
-    if (method === 'account_lines') return { ledger_index: 900, lines: [{ account: token.issuer, currency: token.currency, balance: '5', limit: '9' }, ...(held ? [{ account: POOL, currency: LP, balance: String(held), limit: '0' }] : []), ...extraLines] };
-    if (method === 'ledger_entry') return { node: { PreviousTxnID: `T${events.length - 1}` } };
-    if (method === 'tx') return txs.get(p.transaction) ?? { error: 'txnNotFound' };
-    if (method === 'amm_info') {
-      if (p.amm_account !== POOL) return { error: 'actMalformed' };
-      const [x, t, all] = states.get(p.ledger_index);
-      return { amm: { account: POOL, amount: String(Math.round(x * 1e6)), amount2: { ...token, value: String(t) }, lp_token: { currency: LP, issuer: POOL, value: String(all) }, trading_fee: 300 } };
-    }
-    throw new Error(method);
-  };
-  return Object.assign(call, { calls });
-}
 const join = (o = {}) => ({ type: 'AMMDeposit', date: JOINED, shares: 100, xrp: -100, token: -100, pool: [1000, 1000, 1000], ...o });
 const report = (l, rates = prices([JOINED, 1], [LEFT, 1], ['2026-12-16', 0.25])) => poolReport(ME, { call: ledger(l), prices: rates, at: TODAY });
 
@@ -163,4 +128,7 @@ test('only finished history is remembered: never today\'s state, a failed read o
 test('what is remembered has a limit', async () => {
   let n = 0; const call = remember(async () => { n++; return { validated: true, meta: {} }; }, 2);
   for (const t of ['a', 'b', 'c', 'a']) await call('tx', { transaction: t }); assert.equal(n, 4); await call('tx', { transaction: 'a' }); assert.equal(n, 4);
+});
+test('remembered pools are told apart when they are looked up by their coins', async () => {
+  const call = remember(async (_m, p) => ({ amm: p.asset2.currency })), by = (currency) => call('amm_info', { asset: { currency: 'XRP' }, asset2: { currency, issuer: ME }, ledger_index: 5 }); assert.equal((await by('AAA')).amm, 'AAA'); assert.equal((await by('BBB')).amm, 'BBB');
 });
