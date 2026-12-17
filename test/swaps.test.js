@@ -98,9 +98,16 @@ test('reads the same record in dollars, with the time of each transaction instea
 test('official RLUSD is a dollar, whatever XRP was worth', async () => {
   const r = await usd({ events: [{ ...fund, xrp: 10, tokens: [[CAT, 50]] }, { type: 'OfferCreate', date: '2020-05-02', tokens: [[CAT, -50], [RLUSD, 100]] }] }); assert.deepEqual(r.events.find((e) => e.kind === 'swap').moves.map((m) => m[2]), [100, 100]);
 });
-test('a half read dollar record is not carried on in pounds', async () => {
-  const progress = new Map(), call = walletLedger({ events: [fund, buy, sell] }); let n = 0;
-  await usd(call, { progress, maxMs: 1, clock: () => n++ }); const r = await read(call, { progress }); assert.equal(r.complete, true); assert.equal(r.events[0].moves[0][2], 1600);
+test('a half read dollar record is not carried on in pounds, however far it got', async () => {
+  let halves = 0; for (let maxMs = 1; maxMs < 40; maxMs++) {
+    const progress = new Map(), call = walletLedger({ events: [fund, buy, sell] }); let n = 0;
+    if (!(await usd(call, { progress, maxMs, clock: () => n++ })).complete) halves++; const r = await read(call, { progress }); assert.deepEqual(plain(r).map((e) => e[3][0][2]), [1600, 640, 1000], String(maxMs));
+  }
+  assert.ok(halves > 3);
+});
+test('two transactions in one ledger keep their order', async () => {
+  const call = walletLedger({ events: [fund, buy, sell] }), busy = async (m, p) => { const r = await call(m, p); return m === 'account_tx' && r.transactions ? { ...r, transactions: r.transactions.map((t, i) => ({ ...t, meta: { ...t.meta, TransactionIndex: 70 - i } })) } : r; }; // newest first
+  const { events } = await usd(busy); assert.deepEqual(events.map((e) => e.n), [68, 69, 70]);
 });
 test('prices transactions in dollars when asked', async () => {
   const call = walletLedger({ events: [{ ...fund, tokens: [[CAT, 50]] }], pools: { [key(CAT)]: { xrp: 100, held: 1000 } } }), hash = (await read(call)).events[0].hash;

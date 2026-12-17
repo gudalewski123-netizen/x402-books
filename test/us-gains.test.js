@@ -120,3 +120,28 @@ test('the page\'s invented example has every transaction once, and works out ful
   const blank = usGains([d]); assert.deepEqual(blank.questions.map((q) => [q.dir, q.units, q.times]), [['in', 3000, 2], ['out', 700, 1]]);
   const done = usGains([d], { 'in|An exchange|XRP': { is: 'paid', usd: 1500, on: '2021-03-04' }, 'out|Another wallet|XRP': { is: 'mine' } }); assert.ok(done.coins.every((c) => c.status === 'ok'), JSON.stringify(done.coins)); assert.ok(done.sales.some((s) => s.acquired === 'VARIOUS') && done.sales.some((s) => s.long) && done.sales.some((s) => !s.long));
 });
+test('coins bought on the same day go in the order they were bought, even when moved in from another wallet', () => {
+  const a = report(A, X, [['2026-01-02T15:00:00Z', 'swap', [[0, -1, 10], [1, 100, 10]]], ['2026-01-02T17:00:00Z', 'in', [[1, 100, 30]], B, 'M'], ['2026-01-03', 'swap', [[1, -100, 60], [0, 1, 60]]]]), b = report(B, X, [['2026-01-02T14:00:00Z', 'swap', [[0, -1, 50], [1, 100, 50]]], ['2026-01-02T17:00:00Z', 'out', [[1, -100, 30]], A, 'M']]);
+  for (const list of [[a, b], [b, a]]) assert.deepEqual(plain(usGains(list)), [['2026-01-03', '2026-01-02', 100, 60, 50, 10, false]]); // whichever wallet is given first
+});
+test('a coin whose record doesn\'t add up in one wallet isn\'t worked out in any, and a pool\'s name is taken from wherever it is known', () => {
+  const a = report(A, X, [['2026-01-02', 'swap', [[0, -1, 10], [1, 100, 10]]], ['2026-01-03', 'swap', [[1, -100, 60], [0, 1, 60]]]]), b = report(B, X, [['2026-01-02', 'swap', [[0, -1, 10], [1, 5, 10]]]]); b.coins[1].ties = false; assert.equal(state(usGains([a, b]), 'CAT'), 'gap');
+  const s = (name) => ({ name, issuer: 'rPool', kind: 'shares', ties: true }); assert.equal(usGains([{ ...a, coins: [a.coins[0], s('Pool shares')] }, { ...b, coins: [b.coins[0], s('XRP / CAT')] }]).coins[1].name, 'XRP / CAT');
+});
+test('an issuer\'s cut is a sale however large, and nobody is asked about it', () => {
+  const r = usGains([report(A, X, [['2026-01-02', 'swap', [[0, -1, 1000], [1, 1000, 1000]]], ['2026-01-10', 'out', [[1, -1000, 1000]], B, 'MOVE']]), report(B, X, [['2026-01-10', 'in', [[1, 900, 900]], A, 'MOVE']])]); assert.deepEqual(plain(r).map((s) => s.slice(2, 6)), [[100, 100, 100, 0]]); assert.ok(!r.questions.some((q) => q.dir === 'out')); assert.equal(r.open, 0);
+});
+test('one amount typed for several arrivals is spread over the coins', () => {
+  const r = usGains([report(A, X, [['2026-01-01', 'in', [[0, 10, 20]], 'rExchange'], ['2026-01-05', 'in', [[0, 30, 90]], 'rExchange'], ['2026-02-01', 'swap', [[0, -10, 100], [1, 1, 100]]]])], { [from]: { is: 'paid', usd: 40, on: '2022-01-01' } }); assert.deepEqual(plain(r, 'XRP')[0].slice(3, 6), [100, 10, 90]); assert.equal(r.coins[0].leftCost, 30);
+});
+test('coins given away can\'t come back as your own', () => assert.equal(state(usGains([funded(away, ['2026-04-01', 'in', [[0, 300, 750]], 'rOther'])], { [from]: { is: 'day' }, [to]: { is: 'gift' }, 'in|rOther|XRP': { is: 'back' } }), 'XRP'), 'short'));
+test('a cent that can\'t be split goes to one side only', () => {
+  const r = usGains([report(A, X, [['2025-01-02', 'swap', [[0, -1, 1], [1, 1, 1]]], ['2026-01-20', 'swap', [[0, -1, 1], [1, 1, 1]]], ['2026-06-01', 'swap', [[1, -2, 1.01], [0, 1, 1.01]]]])]); assert.equal(Math.round(plain(r).reduce((t, s) => t + s[3], 0) * 100), 101);
+});
+test('coins that only arrived aren\'t asked about, and income is listed newest first', () => {
+  const r = usGains([report(A, ['XRP', 'DOG'], [['2026-01-01', 'in', [[0, 10, 20]], 'rExchange'], ['2026-01-05', 'in', [[0, 10, 30]], 'rExchange'], ['2026-01-06', 'in', [[1, 10, 30]], 'rSpam'], ['2026-02-01', 'out', [[0, -20, 100]], 'rShop']])], { [from]: { is: 'earned' } }); assert.deepEqual(r.questions.map((q) => q.who), ['rShop', 'rExchange']); assert.deepEqual(r.income.map((i) => i.usd), [30, 20]);
+});
+test('two lots bought on the same typed day go in the order they arrived, even after moving between wallets', () => {
+  const r = [report(A, X, [['2026-01-02', 'in', [[0, 10, 30]], 'rLater'], ['2026-01-03', 'in', [[0, 10, 30]], B, 'M'], ['2026-02-01', 'swap', [[0, -10, 100], [1, 1, 100]]]]), report(B, X, [['2026-01-01', 'in', [[0, 10, 30]], 'rFirst'], ['2026-01-03', 'out', [[0, -10, 30]], A, 'M']])], on = '2020-08-15';
+  assert.deepEqual(plain(usGains(r, { 'in|rFirst|XRP': { is: 'paid', usd: 10, on }, 'in|rLater|XRP': { is: 'paid', usd: 50, on } }), 'XRP').map((s) => s[4]), [10]);
+});

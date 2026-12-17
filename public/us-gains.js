@@ -15,10 +15,11 @@ export function isLong(bought, sold) {
   return sold >= new Date(Date.UTC(start.getUTCFullYear() + 1, start.getUTCMonth(), start.getUTCDate())).toISOString().slice(0, 10);
 }
 
+const after = (a, b) => (a.day !== b.day ? a.day > b.day : a.at !== b.at ? a.at > b.at : a.order > b.order);
 /** What one wallet holds of one coin, as the purchases it came from, earliest first. Moving coins in doesn't change when they were acquired. */
 class Lots {
   list = [];
-  add(lot) { let i = this.list.length; while (i && (this.list[i - 1].day > lot.day || (this.list[i - 1].day === lot.day && this.list[i - 1].at > lot.at))) i--; this.list.splice(i, 0, lot); }
+  add(lot) { let i = this.list.length; while (i && after(this.list[i - 1], lot)) i--; this.list.splice(i, 0, lot); }
   /** The earliest `units`, taken out. `missing` is how many there weren't. */
   take(units) {
     const lots = []; let need = units;
@@ -61,8 +62,7 @@ function split(seen, coins, mine) {
     }
     for (const [side, sign] of [[ups, 1], [downs, -1]]) for (const m of side) rest.push({ coin, wallet: m.wallet, units: sign * m.units, usd: rate === null ? null : m.units * rate });
   }
-  const up = rest.some((m) => m.units > 0), down = rest.some((m) => m.units < 0), pool = seen.find((x) => x.kind === 'join' || x.kind === 'leave');
-  const kind = pool ? pool.kind : up && down ? 'swap' : up ? 'in' : 'out';
+  const up = rest.some((m) => m.units > 0), down = rest.some((m) => m.units < 0), kind = up && down ? 'swap' : up ? 'in' : 'out';
   if (kind === 'swap' && rest.length === 2) { // one side was read as a payment, so the two prices can differ: go by dollars, then XRP, then any
     const rank = (m) => (m.usd === null ? 3 : /^(RLUSD|USDC)$/.test(coins[m.coin].name) ? 0 : coins[m.coin].issuer === null ? 1 : 2), best = [...rest].sort((a, b) => rank(a) - rank(b))[0].usd; for (const m of rest) m.usd = best;
   }
@@ -100,7 +100,7 @@ export function usGains(reports, answers = {}) {
     for (const i of q.items) i.now = q.small ? settle(q.dir, { is: q.dir === 'in' ? 'day' : 'gone' }, i, q.units) : answers[q.key]?.is === 'each' ? settle(q.dir, answers[i.key], i, i.units) : settle(q.dir, answers[q.key], i, q.units);
   }
 
-  const held = new Map(), sales = [], income = [];
+  const held = new Map(), sales = [], income = []; let order = 0;
   const at = (wallet, coin) => { const k = `${wallet}|${coin}`; if (!held.has(k)) held.set(k, new Lots()); return held.get(k); };
   const take = (wallet, coin, units) => { const got = at(wallet, coin).take(units); coins[coin].missing += got.missing; return got.lots; };
   const move = (coin, units, from, to) => { for (const lot of take(from, coin, units)) at(to, coin).add(lot); };
@@ -108,7 +108,7 @@ export function usGains(reports, answers = {}) {
     const bought = [];
     for (const o of t.own) move(o.coin, o.units, o.from, o.to);
     for (const m of t.rest) {
-      const c = coins[m.coin], units = Math.abs(m.units), buy = (usd, day = t.day, when = t.at) => { if (usd === null) c.price = true; bought.push([m, { units, cost: usd, day, at: when }]); };
+      const c = coins[m.coin], units = Math.abs(m.units), buy = (usd, day = t.day, when = t.at) => { if (usd === null) c.price = true; bought.push([m, { units, cost: usd, day, at: when, order: order++ }]); };
       const sell = (usd) => {
         c.sold += units; if (usd === null) c.price = true;
         sales.push({ day: t.day, year: t.day.slice(0, 4), coin: m.coin, name: c.name, issuer: c.issuer, kind: c.kind, wallet: m.wallet, hash: t.hash, units, proceeds: usd, lots: take(m.wallet, m.coin, units) });

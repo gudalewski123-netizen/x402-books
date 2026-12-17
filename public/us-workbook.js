@@ -26,7 +26,7 @@ function statement(g, year) {
   part(`Part I, box ${box.short}: short-term, held one year or less. Totals go to Schedule D, line 3`, done.filter((s) => !s.long), 'No short-term sales', t.short);
   part(`Part II, box ${box.long}: long-term, held more than one year. Totals go to Schedule D, line 10`, done.filter((s) => s.long), 'No long-term sales', t.long);
   if (left.length) { out.push([{ v: 'Not worked out, and not in the totals above', s: 'head' }], COLUMNS); for (const s of left) out.push(line(s)); }
-  return sheet(out, [100, 14, 14, 16, 22, 10, 16, 18]);
+  return sheet(out, [108, 18, 16, 16, 26, 10, 18, 20]);
 }
 
 /** The whole record and its sums as an Excel file, made in the page so that the answers never leave it. */

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strFromU8, unzipSync, zipSync } from 'fflate';
-import { toUsWorkbook } from '../public/us-workbook.js';
+import { boxOf, toUsWorkbook } from '../public/us-workbook.js';
 import { ME, BUYER } from './helpers.js';
 
 const H = (c) => c.repeat(64), ev = (at, kind, who, hash, moves) => ({ at: `${at}T17:00:00Z`, n: 1, kind, who, hash, moves });
@@ -33,4 +33,7 @@ test('the other sheets list the sales, movements, income and answers, with ledge
 test('arrivals answered one by one are listed one by one', () => {
   const two = { ...r, events: [...r.events, ev('2026-09-01', 'in', BUYER, H('E'), [[0, 5, 15]])] }, k = `in|${BUYER}|XRP`;
   const { text } = open({ [k]: { is: 'each' }, [`${k}|${H('A')}`]: { is: 'paid', usd: 9, on: '2021-02-03' } }, [two]); assert.deepEqual(cells(text('Answers'), 'H2', 'I2', 'J2', 'K2', 'H3', 'I3'), ['1000', 'Bought earlier', '9', serial('2021-02-03'), '5', 'Not answered']);
+});
+test('the box letters changed with the 2025 form, and a typed adjustment changes the gain', () => {
+  assert.deepEqual(['2024', '2025', '2026'].map((y) => Object.values(boxOf(y)).join('')), ['CF', 'IL', 'IL']); assert.match(open(paid).text('Form 8949 2026'), /ROUND\(D(\d+)-E\1\+G\1,2\)/);
 });
