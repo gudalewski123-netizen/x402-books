@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canada tax on XRPL token swaps: x402 Books</title>
+<meta name="description" content="Paste an XRP Ledger address to get the capital gain or loss on every token it swapped, in Canadian dollars at average cost, with the 30-day superficial loss rule, for Schedule 3. Free.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Reports"><a href="./">Pool scoreboard</a><a href="pools">Pool earnings</a><a href="us">US swap tax</a><a href="ca" aria-current="page">Canada swap tax</a><a href="swaps">UK swap tax</a><a href="tax">UK pool tax</a><a href="payments">x402 payments</a></nav>
+  <h1>Canada tax on XRPL token swaps</h1>
+  <p>The capital gain or loss on every token a wallet swapped, in Canadian dollars at average cost, for Schedule 3.</p>
+</header>
+<main>
+  <form id="form" novalidate>
+    <div class="field grow">
+      <label for="address">XRPL address</label>
+      <input id="address" name="address" placeholder="r…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="help message">
+    </div>
+    <button type="submit" id="go">Get my records</button>
+    <p id="help">Uses public ledger data only. Never paste a wallet secret. <button type="button" class="link" id="example">Show an example</button></p>
+  </form>
+  <p id="message" role="status" aria-live="polite"></p>
+  <div id="result" hidden></div>
+</main>
+<script src="ca.js" type="module"></script>
+</body>
+</html>

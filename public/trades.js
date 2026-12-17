@@ -1,5 +1,5 @@
-// Reads the XRP trades in a file from an exchange, or in a list someone typed, in pounds for the UK page or in dollars for the US one, which also
-// wants withdrawals and deposits. Runs in the page, so the file is never sent anywhere.
+// Reads the XRP trades in a file from an exchange, or in a list someone typed, in pounds for the UK page or in dollars for the US and Canada
+// ones, which also want withdrawals and deposits. Runs in the page, so the file is never sent anywhere.
 import { ukDay } from './tax-form.js';
 
 export const COLUMNS = 'Date, Type, XRP, Pounds', US_COLUMNS = 'Date, Type, XRP, Dollars';
@@ -130,10 +130,11 @@ export function readTrades(text, priceOn) {
 /**
  * The US page's reading: every XRP purchase, sale, withdrawal and deposit, in dollars and to the second where the file gives the time.
  * @param priceOn what one XRP was worth in dollars on a UTC day, or null
+ * @param cur the dollars: USD, or CAD for the Canada page, which also only takes days written 2025-05-01 in a typed list
  * @returns { name, rows: [{ id, at, loose, kind: 'buy' | 'sell' | 'out' | 'in', units, usd, fee, feeUsd, to }], atDayPrice, others, margin, unsure }.
  * A purchase's dollars include its fee and a sale's have it taken off. `fee` is XRP an exchange kept from a withdrawal, and `feeUsd` its value.
  */
-export function readUsMoves(text, priceOn) {
+export function readUsMoves(text, priceOn, { cur = 'USD', iso = false } = {}) {
   const rows = []; let atDayPrice = 0, named;
   const value = (units, stamp) => { const each = priceOn(stamp.at.slice(0, 10)); return each === null ? null : penny(units * each); };
   const add = (given, stamp, units, usd, fee = 0, row = '') => {
@@ -142,6 +143,7 @@ export function readUsMoves(text, priceOn) {
     rows.push({ id: named(given, row), ...stamp, kind: units > 0 ? 'buy' : 'sell', units: tiny(n), usd: money, fee: 0, feeUsd: 0 });
   };
   const moved = (kind, given, stamp, units, fee = 0, to = undefined, row = '') => rows.push({ id: named(given, row), ...stamp, kind, units: tiny(units), usd: null, fee: tiny(fee), feeUsd: fee ? value(fee, stamp) : 0, ...(to ? { to } : {}) });
-  const r = read(text, { cur: 'USD', when: stampOf, moved, add, us: true }, (_name, id) => { named = id; });
+  const when = iso ? (s, utc) => (utc || /^\d{4}-/.test(s ?? '') ? stampOf(s, utc) : null) : stampOf;
+  const r = read(text, { cur, when, moved, add, us: true }, (_name, id) => { named = id; });
   return { ...r, rows: rows.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)), atDayPrice };
 }

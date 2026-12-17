@@ -2,9 +2,9 @@
 // wallet (Treas. Reg. 1.1012-1(j)(1)). Runs in the page, so which wallets are yours and what you answer are never sent anywhere.
 import { SMALL, coinKey } from './gains.js';
 
-const ROUNDING = 1e-9, KEPT_BACK = 'the token\'s issuer, as a transfer fee';
-const penny = (v) => Math.round(v * 100) / 100 + 0;
-const plus = (a, b) => (a === null || b === null ? null : a + b); // one missing figure makes the total missing
+export const ROUNDING = 1e-9, KEPT_BACK = 'the token\'s issuer, as a transfer fee';
+export const penny = (v) => Math.round(v * 100) / 100 + 0;
+export const plus = (a, b) => (a === null || b === null ? null : a + b); // one missing figure makes the total missing
 const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const usDay = (iso) => clock.format(new Date(iso));
 const isDay = (d) => /^\d{4}-\d\d-\d\d$/.test(d ?? '') && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
@@ -40,7 +40,7 @@ const HOUR = 3600e3, LATER = 3 * 24 * HOUR, time = (iso) => Date.parse(iso);
  * the same amount, with or without the exchange's fee, and the wallet's side up to an hour earlier (a day, when the file gave no time) or three
  * days later. A withdrawal that names a wallet only goes to that one. Nearest in time first.
  */
-function pairUp(files, list, xrp, outside, skip) {
+export function pairUp(files, list, xrp, outside, skip) {
   const pairs = [], same = (a, b) => Math.abs(a - b) <= 1e-6 + b * ROUNDING;
   files.forEach((f, k) => f.rows.forEach((row, j) => {
     if ((row.kind !== 'out' && row.kind !== 'in') || skip.has(`${k}|${j}`)) return;
@@ -58,7 +58,7 @@ function pairUp(files, list, xrp, outside, skip) {
 }
 
 /** Every transaction once, in order, with what each wallet gained or lost in it. */
-function transactions(reports, mine) {
+export function transactions(reports, mine, dayOf = usDay) {
   const coins = [], index = new Map(), byHash = new Map();
   for (const r of reports) {
     const at = r.coins.map((c) => {
@@ -70,7 +70,7 @@ function transactions(reports, mine) {
     for (const e of r.events) { const t = byHash.get(e.hash) ?? { at: e.at, n: e.n, hash: e.hash, seen: [] }; byHash.set(e.hash, t); t.seen.push({ wallet: r.address, kind: e.kind, who: e.who, moves: e.moves.map(([c, units, usd]) => ({ coin: at[c], units, usd })) }); }
   }
   const list = [...byHash.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.n - b.n));
-  return { coins, list: list.map((t) => ({ ...t, day: usDay(t.at), ...(t.seen.length > 1 ? split(t.seen, coins, mine) : { own: [], rest: t.seen[0].moves.map((m) => ({ ...m, wallet: t.seen[0].wallet })), kind: t.seen[0].kind, who: t.seen[0].who }) })) };
+  return { coins, list: list.map((t) => ({ ...t, day: dayOf(t.at), ...(t.seen.length > 1 ? split(t.seen, coins, mine) : { own: [], rest: t.seen[0].moves.map((m) => ({ ...m, wallet: t.seen[0].wallet })), kind: t.seen[0].kind, who: t.seen[0].who }) })) };
 }
 
 /** A transaction several of the wallets took part in: what moved between them, and the rest, which is what it did to all of them together. */
@@ -94,7 +94,7 @@ function split(seen, coins, mine) {
 }
 
 /** What an answer makes of one arrival or departure. `null` when it hasn't been answered, or not fully. */
-function settle(dir, answer, item, total) {
+export function settle(dir, answer, item, total) {
   const is = answer?.is, typed = Number.isFinite(answer?.usd) && answer.usd >= 0 ? answer.usd * (item.units / total) : null;
   if (dir === 'out') return ['mine', 'gift'].includes(is) ? { is } : is === 'gone' ? { is: 'sold', usd: item.usd } : is === 'got' && typed !== null ? { is: 'sold', usd: typed } : null;
   if (is === 'back') return { is };

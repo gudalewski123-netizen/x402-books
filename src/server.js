@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { isValidClassicAddress } from 'xrpl';
 import { scan as scanLedger, firstFunder, rpc } from './ledger.js';
 import { loadPrices } from './prices.js';
+import { cadRates } from './rates.js';
 import { buildReport, buyerCounts } from './report.js';
 import { toTaxWorkbook, toWorkbook } from './workbook.js';
 import { paidRoute } from './paid.js';
@@ -41,7 +42,7 @@ const readWallet = (kind) => ({ address }) => {
 };
 const inMoney = (read, name) => (query) => {
   const q = read(query), { money = 'gbp' } = query;
-  return q.error ? q : money !== 'gbp' && money !== 'usd' ? { error: 'Money can be gbp or usd.' } : { ...q, money, key: `${money}|${q.key}`, counted: money === 'usd' ? `us-${name}` : name };
+  return q.error ? q : money !== 'gbp' && money !== 'usd' ? { error: 'Money can be gbp or usd.' } : { ...q, money, key: `${money}|${q.key}`, counted: money === 'usd' ? `${query.page === 'ca' ? 'ca' : 'us'}-${name}` : name };
 };
 const readWorth = ({ address, hashes }) => {
   const a = readAddress(address), list = typeof hashes === 'string' ? hashes.split(',') : [];
@@ -50,7 +51,7 @@ const readWorth = ({ address, hashes }) => {
   return { ...a, kind: 'worth', hashes: list, key: `worth|${a.address}|${hashes}` };
 };
 
-export function createApp({ scan = scanLedger, prices = loadPrices, funder = firstFunder, pools = poolReport, tax = taxReport, swaps = swapReport, worth = worthOf, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
+export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadRates, funder = firstFunder, pools = poolReport, tax = taxReport, swaps = swapReport, worth = worthOf, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
   const app = express();
   if (trustProxy) app.set('trust proxy', trustProxy);
   app.disable('x-powered-by');
@@ -65,7 +66,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
 
   // Only browsers people use, so robots and this project's own checks aren't counted.
   const count = (req, page) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(page); };
-  app.get(['/', '/pools', '/us', '/swaps', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
+  app.get(['/', '/pools', '/us', '/ca', '/swaps', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
 
   app.get('/', (req, res) => res.type('html').send(frontPage(board, req.query, publicUrl)));
 
@@ -163,7 +164,10 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
   // For exchange trades that weren't in pounds. The page reads those files itself, and asks for every day so as not to say which it needs.
   app.get('/api/xrp-prices', async (req, res) => { const p = await prices(), us = req.query.money === 'usd'; res.set('Cache-Control', 'public, max-age=600').json({ currency: us ? 'USD' : 'GBP', days: us ? p.dollars() : p.pounds() }); });
 
-  // The two swap pages make their Excel files themselves, so that nothing typed into them is sent anywhere.
+  // The Canada page turns dollar values into Canadian dollars at the Bank of Canada's rate for each day, which the CRA asks for.
+  app.get('/api/cad-rates', async (_req, res) => res.set('Cache-Control', 'public, max-age=3600').json({ currency: 'CAD', per: 'USD', source: 'Bank of Canada', days: await rates() }));
+
+  // The swap pages make their Excel files themselves, so that nothing typed into them is sent anywhere.
   app.get('/zip.js', (_req, res) => res.type('js').sendFile(fileURLToPath(new URL('../node_modules/fflate/esm/browser.js', import.meta.url)), { dotfiles: 'allow' }));
   app.use(express.static(fileURLToPath(new URL('../public', import.meta.url)), { extensions: ['html'] }));
   app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));

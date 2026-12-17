@@ -42,3 +42,14 @@ test('each page only takes the list in its own money', async () => {
   const { readTrades } = await import('../public/trades.js');
   assert.throws(() => readTrades('Date,Type,XRP,Dollars\n2025-05-01,buy,10,16', () => 1), /Pounds/); assert.throws(() => read(['Date,Type,XRP,Pounds', '2025-05-01,buy,10,16']), /Dollars/);
 });
+
+// --- the Canada page reads the same files in Canadian dollars
+test('in Canadian dollars, trades in CAD are taken as they are and others at the day\'s price', () => {
+  const r = readUsMoves([KT, kt('T1', 'XXRPZCAD', '2025-05-01 10:00:00', 'buy', 270, 1, 100), kt('T2', 'XXRPZUSD', '2025-05-02 10:00:00', 'buy', 200, 0, 100)].join('\n'), price, { cur: 'CAD' });
+  assert.deepEqual(rows(r), [['2025-05-01T10:00:00Z', 'buy', 100, 271, 0, 0], ['2025-05-02T10:00:00Z', 'buy', 100, 250, 0, 0]]); assert.equal(r.atDayPrice, 1);
+});
+test('a Canadian list is in Canadian dollars with dates written 2025-05-01, since 05/01 could be either day', () => {
+  const r = readUsMoves([US_COLUMNS, '2025-05-01,buy,100,270', '05/01/2025,buy,10,27', '2025-05-02 08:00,withdrawal,50,'].join('\n'), price, { cur: 'CAD', iso: true });
+  assert.deepEqual(rows(r), [['2025-05-01T17:00:00Z', 'buy', 100, 270, 0, 0], ['2025-05-02T17:00:00Z', 'out', 50, null, 0, 0]]); assert.equal(r.unsure, 1);
+  assert.throws(() => readUsMoves('Date,Type,XRP,Pounds\n2025-05-01,buy,10,16', price, { cur: 'CAD', iso: true }), /Date, Type, XRP, Dollars/);
+});

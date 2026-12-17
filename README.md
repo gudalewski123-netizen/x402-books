@@ -1,11 +1,12 @@
 # x402 Books
 
-A pool scoreboard and five free reports for the XRP Ledger. There is no sign-up, and nothing here ever needs a wallet secret.
+A pool scoreboard and six free reports for the XRP Ledger. There is no sign-up, and nothing here ever needs a wallet secret.
 
 **[Pool scoreboard](https://x402-books-production.up.railway.app)** shows which pools beat holding, and what $1,000 became from any
 date. No wallet needed.
 **[Pool earnings](https://x402-books-production.up.railway.app/pools)** shows whether funding a pool beat holding the same coins.
 **[US swap tax](https://x402-books-production.up.railway.app/us)** works out the gain or loss on every token a wallet swapped, laid out like Form 8949.
+**[Canada swap tax](https://x402-books-production.up.railway.app/ca)** does it in Canadian dollars at average cost, with the 30-day superficial loss rule, for Schedule 3.
 **[UK swap tax](https://x402-books-production.up.railway.app/swaps)** does the same in sterling, with figures for the UK tax return.
 **[UK pool tax](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling, with figures for the tax return.
 **[x402 payments](https://x402-books-production.up.railway.app/payments)** turns an address's x402 payments into books.
@@ -72,6 +73,19 @@ when you bought it, so those questions go. The sums are done in the page, so you
 [How it is worked out](docs/us-swap-design.md) covers the method, the questions, and where the rules aren't settled, such as pools.
 
 The same movements as JSON: `GET /api/swaps?address=r...&money=usd`.
+
+## Canada swap tax
+
+For Canadian tax, swapping one token for another disposes of the first. Every coin of one kind is one pool, wherever it is held, at its average
+cost (the adjusted cost base). A loss isn't allowed when the same coin was bought in the 30 days before or after and was still held 30 days
+after (a superficial loss), and the amount goes onto the cost of the coins held. The page gives the year's proceeds, gain or loss and taxable
+half for Schedule 3, line 7, and the Excel file lists every disposition.
+
+Dollar values from the ledger are turned into Canadian dollars at the Bank of Canada's daily rate, which the CRA asks for. The rates are saved in
+`src/cad-rates.json` back to January 2017 and topped up from the Bank's feed (`GET /api/cad-rates`). Exchange files work as on the US page, in
+Canadian dollars, and the exchange's own sales are included, since nobody reports them for you.
+
+[How it is worked out](docs/ca-swap-design.md) covers the method and where the rules aren't settled.
 
 ## UK swap tax
 
