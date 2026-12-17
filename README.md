@@ -18,6 +18,10 @@ Pick a pool and a date to see what $1,000 became in the pool, held as the same t
 were large when the period began, with the fees it earned, what price moves cost and the result against holding.
 
 Pools that collapsed are included. Leaving them out would make pools look better than they were.
+
+It also asks whether past fees say anything about what comes next: on 116 Mondays, the pools with the highest past fees went on to beat
+holding 62% of the time over the next three months, and the lowest 16%.
+
 [How it is worked out](docs/scoreboard-design.md) covers the method, how the pools were found and what it can't tell.
 
 **Check it yourself.** This works out results picked at random a second way, with other servers, other ledger calls and Coinbase prices:

@@ -3,9 +3,10 @@ import { between, point, worth } from '../public/pool-math.js';
 import { cents, coinName, readPool, several } from './pools.js';
 import { savedPrices } from './prices.js';
 
-const BIG = 10_000, PERIODS = [4, 13, 26, 52, 104], DAY = 86_400_000, AT_ONCE = 6;
+const BIG = 10_000, PERIODS = [4, 13, 26, 52, 104], DAY = 86_400_000, AT_ONCE = 6, QUARTER = 13, ENOUGH = 20, BADLY = -0.1;
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 const four = (v) => Math.round(v * 1e4) / 1e4 + 0; // + 0 turns -0 into 0
+const median = (v) => { const s = [...v].sort((a, b) => a - b), m = s.length / 2; return s.length ? (s[Math.ceil(m) - 1] + s[Math.floor(m)]) / 2 : null; };
 // A pool that has closed, for an address known to have been one: either answer means it isn't there any more.
 const GONE = new Set(['actNotFound', 'actMalformed']);
 
@@ -45,14 +46,33 @@ export function makeBoard(saved, prices) {
       const p = point(...a), q = point(...b), w = worth(1000, p, usd(from), q, end.usd), c = between(p, q);
       return [{ ...row, fees: four(c.fees), moves: four(c.moves), versus: four(c.versus), pool: cents(w.pool), held: cents(w.held), xrp: cents(w.xrp) }];
     }).sort((a, b) => b.size - a.size);
-    const open = rows.filter((r) => !r.closed).map((r) => r.versus).sort((a, b) => a - b), mid = open.length / 2;
-    return { weeks, from, rows, counted: open.length, closed: rows.length - open.length, ahead: open.filter((v) => v > 0).length,
-      middle: open.length ? four((open[Math.ceil(mid) - 1] + open[Math.floor(mid)]) / 2) : null };
+    const open = rows.filter((r) => !r.closed).map((r) => r.versus);
+    return { weeks, from, rows, counted: open.length, closed: rows.length - open.length, ahead: open.filter((v) => v > 0).length, middle: open.length ? four(median(open)) : null };
+  }
+  /** Puts the pools that were big at `b` into four equal groups by what they earned since `a`, lowest first. */
+  const quarters = (a, b) => pools.flatMap((p, n) => (a(p, n) && b(p, n)?.[0] >= BIG ? [{ p, n, fees: between(point(...a(p, n)), point(...b(p, n))).fees }] : [])).sort((x, y) => x.fees - y.fees).map((r, i, all) => ({ ...r, quarter: Math.floor(i * 4 / all.length) }));
+  /** Did past fees say anything about the next three months? Asked on every Monday that has three months either side. */
+  function past() {
+    const groups = [[], [], [], []]; let tests = 0, won = 0, closed = 0;
+    for (let i = QUARTER; i + QUARTER < dates.length; i++) {
+      const rows = quarters((p) => p.points[i - QUARTER], (p) => p.points[i]), share = [0, 0, 0, 0].map(() => [0, 0]);
+      if (rows.length < ENOUGH) continue;
+      tests++;
+      for (const { p, fees, quarter } of rows) {
+        const end = p.points[i + QUARTER]; if (!end) { closed++; continue; }
+        const next = between(point(...p.points[i]), point(...end)); groups[quarter].push({ before: fees, after: next.fees, versus: next.versus }); share[quarter][0] += four(next.versus) > 0; share[quarter][1]++;
+      }
+      if (share[3][0] * share[0][1] > share[0][0] * share[3][1]) won++;
+    }
+    if (!tests) return null;
+    const end = last().states;
+    return { weeks: QUARTER, from: dates[0], tests, won, closed, quarters: groups.map((g) => ({ count: g.length, ahead: g.filter((r) => four(r.versus) > 0).length, behind: g.filter((r) => r.versus < BADLY).length, middle: four(median(g.map((r) => r.versus))), before: four(median(g.map((r) => r.before))), after: four(median(g.map((r) => r.after))) })),
+      now: quarters((p) => p.points[dates.length - 1 - QUARTER], (_p, n) => end[n]).map(({ p, fees, quarter }) => ({ amm: p.amm, fees: four(fees), quarter })) };
   }
   // Every pool with at least two readings, biggest now first and closed ones last.
   const list = () => pools.map(({ amm, coin, points }, n) => ({ amm, name: coinName(coin), issuer: coin.issuer, closed: !last().states[n], held: last().states[n]?.[0] ?? -1, readings: points.filter(Boolean).length + (now?.states[n] ? 1 : 0) }))
     .filter((p) => p.readings > 1).sort((a, b) => b.held - a.held).map(({ held, readings, ...p }) => p);
-  const draw = () => { shown = { at: last().at, periods: PERIODS.filter((w) => w < dates.length).map(period), list: list() }; };
+  const draw = () => { shown = { at: last().at, periods: PERIODS.filter((w) => w < dates.length).map(period), past: past(), list: list() }; };
   draw();
 
   return {

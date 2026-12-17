@@ -116,3 +116,32 @@ test('every page has the same menu, marks itself in it, and links only to pages 
     }
   });
 });
+
+// Twenty pools over 27 Mondays. Pool i earns i% in the first 13 weeks and then `after(i)`; its token's price falls to a quarter in the second 13 if `drop(i)`.
+const twenty = (after, drop = () => false, n = 20, big = () => 20000) => Array.from({ length: n }, (_, i) => pool(`p${i}`, Array.from({ length: 27 }, (_, w) => {
+  const g = w < 13 ? 1 : w < 26 ? 1 + i / 100 : (1 + i / 100) * (1 + after(i)), x = big(i, w); return drop(i) && w === 26 ? [x / 2, x * 2, x / g] : [x, x, x / g];
+})));
+test('past fees: pools are put in quarters by what they earned before, then judged on what came after', () => {
+  const { past } = makeBoard({ dates: weeks(27), pools: twenty((i) => (i >= 15 ? 0.1 : i >= 10 ? 0.3 : 0), (i) => i >= 10 && i < 15).reverse() }, prices).table();
+  assert.equal(past.weeks, 13); assert.equal(past.tests, 1); assert.equal(past.won, 1); assert.equal(past.from, weeks(27)[0]);
+  // Lowest two quarters earned nothing more, so they were level, which isn't ahead. The third earned 30% and lost 20% to the price move: +4%. The top earned 10%.
+  assert.deepEqual(past.quarters.map((q) => [q.count, q.ahead, q.middle, q.before, q.after, q.behind]), [[5, 0, 0, 0.02, 0, 0], [5, 0, 0, 0.07, 0, 0], [5, 5, 0.04, 0.12, 0.3, 0], [5, 5, 0.1, 0.17, 0.1, 0]]);
+});
+test('past fees: every Monday with three months either side is a test, and a tie isn\'t a win', () => {
+  const flat = (n) => Array.from({ length: 20 }, (_, i) => pool(`p${i}`, Array(n).fill([20000, 20000, 20000]))), past = (n) => makeBoard({ dates: weeks(n), pools: flat(n) }, prices).table().past;
+  assert.equal(past(30).tests, 4); assert.equal(past(30).won, 0); assert.equal(past(26), null, 'too short for one test');
+  assert.equal(makeBoard({ dates: weeks(27), pools: twenty(() => 0, undefined, 19) }, prices).table().past, null, 'too few pools to split');
+});
+test('past fees: only pools big when they are sorted count, and one that closed next is left out and said', () => {
+  const ps = twenty(() => 0.1, undefined, 22, (i, w) => (i === 0 && w === 13 ? 9999 : 20000)); ps[21].points[26] = null;
+  const { past } = makeBoard({ dates: weeks(27), pools: ps }, prices).table(); assert.equal(past.quarters.reduce((n, q) => n + q.count, 0), 20); assert.equal(past.closed, 1);
+  assert.equal(past.quarters[0].before, 0.035, 'pool 0 was too small that day, so the lowest six of the 21 are pools 1 to 6');
+});
+test('past fees: a pool more than 10% behind holding is counted as well behind', () => {
+  const { past } = makeBoard({ dates: weeks(27), pools: twenty((i) => (i === 7 ? 0.2 : 0), (i) => i < 5 || i === 7 || i === 19) }, prices).table(); assert.deepEqual(past.quarters.map((q) => q.behind), [5, 0, 0, 1], 'pool 7 ended 4% behind, which isn\'t well behind');
+});
+test('past fees: each large pool is placed in a quarter by the last three months, using the newest reading', async () => {
+  const b = makeBoard({ dates: weeks(27), pools: twenty((i) => i / 100) }, prices), place = (t, amm) => t.past.now.find((p) => p.amm === amm); assert.deepEqual(place(b.table(), 'p0'), { amm: 'p0', fees: 0, quarter: 0 }); assert.deepEqual(place(b.table(), 'p19'), { amm: 'p19', fees: 0.19, quarter: 3 });
+  await b.refresh(live(Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`p${i}`, i === 5 ? [9000, 9000, 1] : i === 0 ? [20000, 20000, 5000] : [20000, 20000, 20000]]))), async () => prices);
+  assert.equal(place(b.table(), 'p0').quarter, 3); assert.equal(place(b.table(), 'p0').fees, 3); assert.equal(place(b.table(), 'p5'), undefined, 'too small now');
+});

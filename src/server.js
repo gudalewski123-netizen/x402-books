@@ -11,6 +11,7 @@ import { taxReport } from './tax.js';
 import { savedBoard } from './board.js';
 import { usage } from './usage.js';
 import { serve, publicUrl as hostedAt } from './host.js';
+import { frontPage } from './share.js';
 import { walletProblems } from './wallet.js';
 import { CLAW_FUNDERS, CLAW_WALLETS, RLUSD_CODE, RLUSD_ISSUER } from './constants.js';
 
@@ -52,6 +53,8 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
 
   // Only browsers people use, so robots and this project's own checks aren't counted.
   app.get(['/', '/pools', '/tax', '/payments'], (req, _res, next) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(req.path); next(); });
+
+  app.get('/', (req, res) => res.type('html').send(frontPage(board, req.query, publicUrl)));
 
   // The scoreboard's first address. Links already shared keep their pool and date.
   app.get('/scoreboard', (req, res) => res.redirect(`/${new URL(req.originalUrl, 'http://x').search}`));

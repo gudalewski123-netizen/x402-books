@@ -59,7 +59,7 @@ async function open(amm, from = board.periods.find((p) => p.weeks === weeks).fro
   if (!res.ok) throw new Error(body.error);
   history = body; $('pool').value = amm;
   const max = history.points.length - 2, i = history.points.findIndex((p) => p.date >= from); // the last reading can't be a start
-  $('from').max = max; $('from').value = i < 0 ? max : Math.min(i, max); machine();
+  $('from').max = max; $('from').value = i < 0 ? max : Math.min(i, max); machine(); place();
 }
 const oops = (e) => { $('message').classList.add('error'); $('message').textContent = e instanceof TypeError ? 'Couldn\'t reach the server. Check your connection and try again.' : e.message; };
 const jump = (amm) => open(amm).then(() => $('machine').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })).catch(oops);
@@ -102,6 +102,36 @@ function scoreboard() {
   chart($('water'), drawWater(best), (i) => jump(best[i].amm)); pools();
 }
 
+// --- Do past fees say anything?
+
+const GROUPS = ['Lowest', 'Low', 'High', 'Highest'], PLACES = ['lowest of the four groups', 'second lowest of the four groups', 'second highest of the four groups', 'highest of the four groups'], rate = (n, of) => `${Math.round(100 * n / of)}%`;
+function drawFees(quarters) {
+  return (width, svg) => {
+    const height = 240, left = 52, right = 4, top = 12, bottom = 30, y = (v) => top + (height - top - bottom) * (1 - v), slot = (width - left - right) / 4, wide = Math.min(96, slot * 0.6), x = (i) => left + slot * (i + 0.5), part = (q) => q.ahead / q.count;
+    const bar = (q, i, cls = '') => svg('rect', { class: `bar pool ${cls}`, x: x(i) - wide / 2, width: wide, y: y(part(q)), height: y(0) - y(part(q)), rx: 4 });
+    return {
+      height, xs: quarters.map((_, i) => x(i)), label: `Bar chart of how often pools beat holding over the next 3 months, from the lowest past fees to the highest: ${quarters.map((q) => rate(q.ahead, q.count)).join(', ')}.`,
+      parts: [...[0, 0.5, 1].flatMap((m) => [svg('line', { class: m ? 'grid' : 'zero', x1: left, x2: width - right, y1: y(m), y2: y(m) }), svg('text', { class: 'axis', x: left - 8, y: y(m) + 4, 'text-anchor': 'end' }, `${m * 100}%`)]),
+        ...quarters.flatMap((q, i) => [bar(q, i), svg('text', { class: 'value', x: x(i), y: y(part(q)) - 8, 'text-anchor': 'middle' }, rate(q.ahead, q.count)), svg('text', { class: 'axis', x: x(i), y: height - 8, 'text-anchor': 'middle' }, GROUPS[i])])],
+      mark: (i) => [bar(quarters[i], i, 'on')],
+      note: (i) => [el('p', {}, el('b', {}, rate(quarters[i].ahead, quarters[i].count)), ' beat holding'), el('p', {}, `Fees before ${percent(quarters[i].before)}, after ${percent(quarters[i].after)}`), el('p', {}, `Middle result ${percent(quarters[i].middle)}`)],
+    };
+  };
+}
+function place() {
+  const q = board.past?.now.find((p) => p.amm === history.amm);
+  $('place').textContent = q ? `${title(history)}, picked above, earned ${percent(q.fees).replace('+', '')} in fees over the past 3 months. That puts it in the ${PLACES[q.quarter]} today.` : `${title(history)}, picked above, is too small or too new to place in a group today.`;
+}
+function past() {
+  const p = board.past; $('before').hidden = !p; if (!p) return;
+  const low = p.quarters[0], high = p.quarters[3];
+  $('past').textContent = `Pools with the highest past fees went on to beat holding ${rate(high.ahead, high.count)} of the time. The lowest did ${rate(low.ahead, low.count)} of the time.`;
+  $('how').textContent = `On each of ${p.tests} Mondays, the large pools were split into four equal groups by the fees they had earned over the 3 months before, then checked 3 months later. The highest group did better than the lowest on ${p.won} of them.${p.closed ? ` ${count(p.closed, 'result')} had to be left out because the pool had closed.` : ''}`;
+  $('risk').textContent = `High fees didn't make a pool safe. In the highest group, ${rate(high.behind, high.count)} ended more than 10% behind holding, against ${rate(low.behind, low.count)} in the lowest. Beating holding can still mean losing money if both coins fall.`;
+  chart($('fees'), drawFees(p.quarters));
+  $('quarters').replaceChildren(table([['Past fees'], ['Results', 'n'], ['Beat holding', 'n'], ['Over 10% behind', 'n'], ['Middle result', 'n'], ['Fees before', 'n'], ['Fees after', 'n']], p.quarters.map((q, i) => [cell(GROUPS[i]), cell(q.count.toLocaleString('en-US'), 'n'), cell(rate(q.ahead, q.count), 'n'), cell(rate(q.behind, q.count), 'n'), ...[q.middle, q.before, q.after].map((v) => cell(v && Math.abs(v) < 0.01 ? `${(v * 100).toFixed(2)}%` : percent(v), 'n'))])));
+}
+
 // --- Start
 
 async function start() {
@@ -119,7 +149,7 @@ async function start() {
     'Anyone can make a coin with any name, so check the issuer. Being listed here isn\'t a recommendation.',
     `Read from the public ledger at ${board.at.slice(11, 16)} UTC on ${day(board.at)}. It shows what happened, not what will. It isn't investment advice.`,
   ].map((n) => el('li', {}, n)));
-  $('result').hidden = false; scoreboard();
+  $('result').hidden = false; scoreboard(); past();
   const ask = new URLSearchParams(location.search), rlusd = board.list.find((p) => p.name === 'RLUSD') ?? board.list[0];
   $('message').textContent = '';
   await open(ask.get('pool') ?? rlusd.amm, ask.get('from') ?? undefined).catch((e) => { oops(e); return open(rlusd.amm); });

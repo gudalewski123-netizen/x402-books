@@ -63,6 +63,7 @@ section h2 { margin-top: 24px; }
 .chart { position: relative; }
 .chart svg { display: block; touch-action: pan-y; }
 .grid, .zero { stroke: var(--rule); } .zero, .cross { stroke: var(--soft); }
+.value { paint-order: stroke; stroke: var(--sheet); stroke-width: 6px; stroke-linejoin: round; font-size: 14px; font-weight: 600; fill: var(--ink); font-variant-numeric: tabular-nums; }
 .axis { font-size: 12px; fill: var(--soft); font-variant-numeric: tabular-nums; }
 .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .line.pool { stroke: var(--pool); } .line.held { stroke: var(--held); } .line.xrp { stroke: var(--xrp); }

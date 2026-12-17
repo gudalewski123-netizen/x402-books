@@ -45,6 +45,9 @@ await step('Pool scoreboard', async () => {
   const b = await (await get('/api/board')).json(), year = b.periods.find((p) => p.weeks === 52), hours = (Date.now() - Date.parse(b.at)) / 3600_000; say(year.counted > 50, `Compares ${year.counted} pools over a year, ${year.ahead} of them ahead of holding`);
   say(hours < 13, `Read from the ledger ${hours < 1 ? 'in the last hour' : `${Math.round(hours)} hours ago`}`);
   const p = await (await get(`/api/board/${year.rows[0].amm}`)).json(); say(p.points.length > 50, 'One pool\'s history loads');
+  say(b.past?.tests > 100 && b.past.now.length > 50, `Compares past fees on ${b.past?.tests} Mondays`);
+  const shared = await (await get(`/?pool=${year.rows[0].amm}&from=${year.from}`)).text(); say(/og:title" content="\$1,000 in the XRP/.test(shared), 'A shared link says what the pool did');
+  if (base.startsWith('https:')) { const picture = shared.match(/og:image" content="([^"]*)"/)?.[1]; say(picture && (await fetch(picture)).headers.get('content-type') === 'image/png', 'A shared link has a picture'); }
 });
 await step('Paid report', async () => {
   const r = await get(`/v1/report?${asks}`), b = await r.json();
