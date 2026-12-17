@@ -1,6 +1,8 @@
 import { rpc } from './ledger.js';
 import { DUST, cents, coinChange, coinName, history, lineUp, readPool, several, sharesHeld, twoTokens, walletChanges, worthEach } from './pools.js';
 import { NEW_RULES } from '../public/tax-form.js';
+import { addDays, matchShares, taxYear } from '../public/matching.js';
+export { matchShares, taxYear };
 
 const KINDS = ['AMMDeposit', 'AMMWithdraw', 'AMMCreate', 'AMMClawback'];
 const KEEP_MS = 60 * 60_000;
@@ -10,44 +12,6 @@ const ask = (method, p) => (method === 'account_tx' ? rpc(method, p, BY_TYPE) : 
 
 const london = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const ukDay = (iso) => london.format(new Date(iso));
-export function taxYear(day) {
-  const start = Number(day.slice(0, 4)) - (day.slice(5) < '04-06' ? 1 : 0);
-  return `${start}/${String((start + 1) % 100).padStart(2, '0')}`;
-}
-const addDays = (day, n) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
-
-/**
- * What each lot of pool shares that left had cost. `moves` are { day, shares (minus for leaving), gbp }. The order is the same day, then
- * shares acquired in the next 30 days, then the average cost of the rest (TCGA 1992 s.105, s.106A and s.104). Gives null for joins.
- */
-export function matchShares(moves) {
-  const days = new Map();
-  for (const m of moves) {
-    const d = days.get(m.day) ?? { day: m.day, in: 0, paid: 0, out: 0, cost: 0 }; days.set(m.day, d);
-    if (m.shares > 0) { d.in += m.shares; d.paid += m.gbp; } else d.out -= m.shares;
-  }
-  const list = [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
-  for (const d of list) {
-    d.each = d.in ? d.paid / d.in : 0; d.same = Math.min(d.in, d.out);
-    d.cost = d.same * d.each; d.inLeft = d.in - d.same; d.outLeft = d.out - d.same; d.soon = 0;
-  }
-  for (const d of list) for (const a of list) {
-    if (!d.outLeft || a.day <= d.day || a.day > addDays(d.day, 30)) continue;
-    const n = Math.min(d.outLeft, a.inLeft); d.cost += n * a.each; d.outLeft -= n; a.inLeft -= n; d.soon += n;
-  }
-  let pool = 0, paid = 0;
-  for (const d of list) {
-    pool += d.inLeft; paid += d.inLeft * d.each;
-    if (!d.outLeft) continue;
-    const gone = pool > 0 ? paid * Math.min(1, d.outLeft / pool) : 0; d.cost += gone; paid -= gone; pool = Math.max(0, pool - d.outLeft);
-  }
-  return moves.map((m) => {
-    if (m.shares > 0) return null;
-    const d = days.get(m.day), part = -m.shares / d.out;
-    return { cost: d.cost * part, sameDay: d.same * part, within30: d.soon * part, average: d.outLeft * part };
-  });
-}
-
 /** Each pool whose shares a transaction changed for the wallet, with the number before and after. */
 function shareMoves(meta, wallet) {
   const out = [];
@@ -86,7 +50,7 @@ async function readMoves(s, { address, call, late, maxEvents }) {
 }
 
 /** What one token of a two-token pool was worth in XRP, from whichever token had the deeper XRP pool at that moment. Null if neither had one. */
-async function viaXrp(pool, ledger, call) {
+export async function viaXrp(pool, ledger, call) {
   const found = await Promise.all(pool.coins.map(async (coin, i) => {
     const r = await call('amm_info', { asset: { currency: 'XRP' }, asset2: coin, ledger_index: ledger });
     if (!r.amm) { if (r.error !== 'actNotFound') throw new Error('unread'); return null; }
@@ -117,7 +81,7 @@ function poolRows(amm, moves, held, prices) {
     matchShares(old).forEach((m, i) => {
       // Shares bought back under the new rules: which rules match them to an earlier exit isn't settled, so don't guess.
       if (!m || later.some((r) => r.day <= addDays(old[i].day, 30))) return;
-      const { cost, ...matched } = m; Object.assign(old[i], { cost: cents(cost), gain: cents(old[i].gbp - cents(cost)), matched });
+      const { cost, sameDay, within30, average } = m, matched = { sameDay, within30, average }; Object.assign(old[i], { cost: cents(cost), gain: cents(old[i].gbp - cents(cost)), matched });
     });
   }
   return { pool: { amm, name, status, left: held === 0 }, rows };

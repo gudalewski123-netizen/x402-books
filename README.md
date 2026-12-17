@@ -1,11 +1,12 @@
 # x402 Books
 
-A pool scoreboard and three free reports for the XRP Ledger. There is no sign-up, and nothing here ever needs a wallet secret.
+A pool scoreboard and four free reports for the XRP Ledger. There is no sign-up, and nothing here ever needs a wallet secret.
 
 **[Pool scoreboard](https://x402-books-production.up.railway.app)** shows which pools beat holding, and what $1,000 became from any
 date. No wallet needed.
 **[Pool earnings](https://x402-books-production.up.railway.app/pools)** shows whether funding a pool beat holding the same coins.
-**[UK tax records](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling, with figures for the tax return.
+**[UK swap tax](https://x402-books-production.up.railway.app/swaps)** works out the gain or loss on every token a wallet swapped, with figures for the tax return.
+**[UK pool tax](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling, with figures for the tax return.
 **[x402 payments](https://x402-books-production.up.railway.app/payments)** turns an address's x402 payments into books.
 
 ![The pool earnings report, showing fees earned, price moves and the result against holding](docs/pool-earnings.png)
@@ -57,7 +58,19 @@ python3 scripts/check-pools.py rADDRESS https://x402-books-production.up.railway
 
 The same report as JSON: `GET /api/pools?address=r...`
 
-## UK tax records
+## UK swap tax
+
+For UK Capital Gains Tax, swapping one token for another counts as selling it. This reads a wallet's whole history and works out the gain or
+loss on each coin, matched in HMRC's order, with the figures for the tax return and an Excel file.
+
+A token bought and sold in the wallet needs nothing from you. For coins that came from or went somewhere else, the page asks what they
+were. The sums are done in the page, so your answers are never sent anywhere.
+
+[How it is worked out](docs/uk-swap-design.md) covers the method, the questions and what it leaves out.
+
+The same movements as JSON: `GET /api/swaps?address=r...`. When `complete` is false, ask again and it carries on.
+
+## UK pool tax
 
 For UK Capital Gains Tax, joining or leaving a pool can count as selling something. For every join and exit, including pools left
 long ago, this gives the date, tax year, coins, sterling values and transaction, with an Excel file for an accountant. It also works
@@ -99,7 +112,7 @@ npm run testnet:buy
 
 - **Pool earnings:** only pools the wallet is in now are covered. A pool needs XRP or official RLUSD or USDC in it for dollar figures.
   Reading stops after 25 seconds, and asking again carries on from there.
-- **Not tax or investment advice.** The UK tax records cover one wallet and leave out what your coins cost, which the ledger can't show.
+- **Not tax or investment advice.** The UK tax pages cover one wallet, and the ledger can't show what coins you sent in had cost.
 - **Counting use:** the app logs how many times pages are opened and reports are made each day. It never logs a wallet address or who
   made a report.
 - **x402 payments:** a scan stops at about 6,000 ledger entries or 20 seconds, and the report says how far back it got.

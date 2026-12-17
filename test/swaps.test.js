@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makePrices } from '../src/prices.js';
+import { swapReport } from '../src/swaps.js';
+import { gains } from '../public/gains.js';
+import { ME, BUYER, RLUSD } from './helpers.js';
+import { AMM, CAT, DOG, SHARES, key, walletLedger } from './wallet-ledger.js';
+
+const rows = (days, i) => days.map((d) => [Date.parse(d[0]) / 1000, 0, 0, 0, d[i]]);
+const prices = (() => { const days = ['2025-05-01', '2025-05-02', '2025-07-01', '2025-08-01'].map((d, i) => [d, 2.5, [1.6, 1.6, 2, 2][i]]); return makePrices(rows(days, 1), rows(days, 2)); })(); // dollars, then pounds
+const read = (l, o = {}) => swapReport(ME, { call: typeof l === 'function' ? l : walletLedger(l), prices, at: '2026-12-17T12:00:00Z', progress: new Map(), ...o });
+const fund = { type: 'Payment', by: BUYER, to: ME, date: '2025-05-01', xrp: 1000 }, buy = { type: 'Payment', to: ME, date: '2025-05-02', xrp: -400, tokens: [[CAT, 8000]] }, sell = { type: 'OfferCreate', date: '2025-07-01', xrp: 500, tokens: [[CAT, -8000]] };
+const plain = (r) => r.events.map((e) => [e.kind, e.who, e.day, e.moves.map(([c, u, g]) => [r.coins[c].name, u, g])]);
+
+test('lists what a wallet swapped, oldest first, valued from the XRP side', async () => {
+  const r = await read({ events: [fund, buy, sell] }); assert.equal(r.complete, true);
+  assert.deepEqual(plain(r), [['in', BUYER, '2025-05-01', [['XRP', 1000, 1600]]], ['swap', null, '2025-05-02', [['XRP', -400, 640], ['CAT', 8000, 640]]], ['swap', null, '2025-07-01', [['XRP', 500, 1000], ['CAT', -8000, 1000]]]]);
+  assert.deepEqual(r.coins.map((c) => [c.name, c.issuer, c.kind, c.ties]), [['XRP', null, 'coins', true], ['CAT', CAT.issuer, 'coins', true]]);
+  assert.deepEqual(gains(r).disposals.filter((d) => d.name === 'CAT').map((d) => d.gain), [360]);
+});
+test('the network fee is kept apart from the swap', async () => { const r = await read({ events: [fund, { ...buy, fee: 5 }] }); assert.equal(r.events[1].moves[0][1], -400); assert.equal(r.fees, 5); assert.equal(r.coins[0].ties, true); });
+test('a failed transaction moves nothing but its fee', async () => { const r = await read({ events: [fund, { type: 'OfferCreate', date: '2025-05-02', result: 'tecKILLED', fee: 0.5 }] }); assert.equal(r.events.length, 1); assert.equal(r.fees, 0.5); assert.equal(r.coins[0].ties, true); });
+test('someone else taking the wallet\'s offer is a swap too', async () => { const r = await read({ events: [fund, { ...buy, type: 'OfferCreate', by: BUYER, to: undefined }] }); assert.equal(r.events[1].kind, 'swap'); assert.deepEqual(r.events[1].moves.map((m) => m[1]), [-400, 8000]); });
+test('a swap for official RLUSD is valued in dollars turned into pounds', async () => {
+  const r = await read({ events: [{ ...fund, xrp: 10, tokens: [[CAT, 50]] }, { type: 'OfferCreate', date: '2025-05-02', tokens: [[CAT, -50], [RLUSD, 100]] }] });
+  assert.deepEqual(r.events.at(-1).moves.map(([c, , g]) => [r.coins[c].name, g]), [['CAT', 64], ['RLUSD', 64]]); // $100 at 1.6 / 2.5
+});
+test('two ordinary tokens are valued through the one with the deeper XRP pool', async () => {
+  const pools = { [key(CAT)]: { xrp: 100, held: 1000 }, [key(DOG)]: { xrp: 5000, held: 1000 } }; // a DOG is 5 XRP
+  const r = await read({ events: [{ ...fund, tokens: [[CAT, 50]] }, { type: 'OfferCreate', date: '2025-05-02', tokens: [[CAT, -50], [DOG, 2]] }], pools });
+  assert.deepEqual(r.events.at(-1).moves.map((m) => m[2]), [16, 16]);
+});
+test('two ordinary tokens with no XRP pool have no price', async () => { const r = await read({ events: [{ ...fund, tokens: [[CAT, 50]] }, { type: 'OfferCreate', date: '2025-05-02', tokens: [[CAT, -50], [DOG, 2]] }] }); assert.deepEqual(r.events.at(-1).moves.map((m) => m[2]), [null, null]); });
+test('a day with no XRP price gives no value', async () => { const r = await read({ events: [{ ...fund, date: '2020-01-01' }] }); assert.equal(r.events[0].moves[0][2], null); });
+
+test('coins sent out name who got them, and tokens are priced from their pool', async () => {
+  const r = await read({ events: [fund, buy, { type: 'Payment', to: BUYER, date: '2025-07-01', tokens: [[CAT, -100]] }], pools: { [key(CAT)]: { xrp: 100, held: 1000 } } });
+  assert.deepEqual(plain(r).at(-1), ['out', BUYER, '2025-07-01', [['CAT', -100, 20]]]);
+});
+test('tokens that arrived and never left are not looked up, so spam costs nothing', async () => {
+  const l = walletLedger({ events: [fund, { type: 'Payment', by: BUYER, to: ME, date: '2025-05-02', tokens: [[DOG, 5]] }] }); await read(l); assert.equal(l.calls.filter(([m]) => m === 'amm_info').length, 0);
+});
+test('joining and leaving a pool sells and buys its shares', async () => {
+  const r = await read({ events: [fund, buy, { type: 'AMMDeposit', date: '2025-07-01', xrp: -100, tokens: [[CAT, -2000], [SHARES, 10]] }, { type: 'AMMWithdraw', date: '2025-08-01', xrp: 50, tokens: [[CAT, 1000], [SHARES, -5]] }], lp: [1000, 20000, 100, CAT] });
+  assert.deepEqual(plain(r).slice(2), [['join', null, '2025-07-01', [['XRP', -100, 200], ['CAT', -2000, 200], ['XRP / CAT', 10, 400]]], ['leave', null, '2025-08-01', [['XRP', 50, 100], ['CAT', 1000, 100], ['XRP / CAT', -5, 200]]]]);
+  assert.equal(r.coins[2].kind, 'shares'); assert.equal(r.coins[2].ties, true); assert.equal(gains(r).disposals.find((d) => d.kind === 'shares').gain, 0);
+});
+test('money for an NFT is counted, and it says the NFT itself is not', async () => {
+  const r = await read({ events: [fund, { type: 'NFTokenAcceptOffer', date: '2025-05-02', xrp: 20 }] }); assert.deepEqual(plain(r)[1], ['nft', null, '2025-05-02', [['XRP', 20, 32]]]); assert.match(r.notes.join(' '), /NFT/);
+});
+
+test('a balance that does not match the ledger is marked', async () => { const r = await read({ events: [fund, buy], off: { [key(CAT)]: 1 } }); assert.deepEqual(r.coins.map((c) => c.ties), [true, false]); assert.match(r.notes.join(' '), /CAT/); });
+test('UK time decides the day', async () => { const r = await read({ events: [{ ...fund, date: '2025-04-05T23:30:00Z' }] }); assert.equal(r.events[0].day, '2025-04-06'); });
+test('reads a long history in parts at once without losing or repeating anything', async () => {
+  for (const gap of [1, 7, 1000]) for (const page of [2, 4, 50]) { // all of it together, spread out, or mostly empty
+    const events = [fund, ...Array.from({ length: 43 }, (_, i) => ({ ...buy, xrp: -1, tokens: [[CAT, 1]], ledger: 101 + Math.floor(i / 5) * gap }))]; events[0].ledger = 100;
+    const l = walletLedger({ events, page }), late = async (m, p) => { const r = await l(m, p); return m === 'account_info' ? { ...r, ledger_index: 101 + 9 * gap } : r; };
+    const r = await read(late); assert.equal(r.events.length, 44, `${gap} ${page}`); assert.equal(new Set(r.events.map((e) => e.hash)).size, 44); assert.equal(r.coins[1].ties, true); assert.equal(r.events[0].kind, 'in');
+    const asked = l.calls.filter(([m, p]) => m === 'account_tx' && !p.forward).length; assert.ok(asked <= 3 * Math.ceil(44 / page) + 3, `${asked} requests for ${Math.ceil(44 / page)} pages`); // empty stretches aren't hunted through
+  }
+});
+test('when time runs out it gives no figures, and the next tries carry on', async () => {
+  const events = [fund, ...Array.from({ length: 29 }, () => ({ ...buy, xrp: -1, tokens: [[CAT, 1]] }))], l = walletLedger({ events, page: 3 }), progress = new Map(); let now = 0;
+  const slow = async (m, p) => { now += 10; return l(m, p); }, o = { progress, maxMs: 50, clock: () => now };
+  let r = await read(slow, o), goes = 1; assert.equal(r.complete, false); assert.deepEqual(r.events, []); assert.ok(r.read > 0 && r.read < 30);
+  while (!r.complete && goes < 20) { r = await read(slow, o); goes++; }
+  assert.ok(goes > 2); assert.equal(r.events.length, 30); assert.equal(r.coins[1].ties, true); assert.equal(progress.size, 0);
+});
+test('running out of time before anything is read is not an empty record', async () => { const r = await read({ events: [fund] }, { maxMs: 0 }); assert.equal(r.complete, false); });
+test('a wallet with too long a history says so instead of giving part of it', async () => { const r = await read({ events: Array.from({ length: 12 }, () => fund), page: 3 }, { maxEntries: 6 }); assert.equal(r.complete, true); assert.deepEqual(r.events, []); assert.match(r.notes[0], /too many/); });
+test('a wallet that issues tokens is not covered', async () => { const r = await read({ events: [fund], extraLines: [{ account: BUYER, currency: 'CAT', balance: '-500' }] }); assert.deepEqual(r.events, []); assert.match(r.notes[0], /issues/); });
+test('servers that do not answer are an error, not an empty record', async () => { for (const m of ['account_tx', 'account_lines', 'account_info']) await assert.rejects(read({ events: [fund], broken: [m] }), /did not answer/); });
+test('a price that could not be read is tried again later, not left blank', async () => { const r = await read({ events: [{ ...fund, tokens: [[CAT, 50]] }, { type: 'OfferCreate', date: '2025-05-02', tokens: [[CAT, -50], [DOG, 2]] }], broken: ['amm_info'] }); assert.equal(r.complete, false); });
+test('an address that was never used has nothing to list', async () => { const r = await read({ events: [] }); assert.equal(r.complete, true); assert.deepEqual(r.events, []); });
+test('a robot is turned away before its history is read', async () => {
+  for (const [sequence, first, read_] of [[50_000, 100, false], [90_000_100, 90_000_000, true], [90_020_000, 90_000_000, false], [5000, 100, true]]) { // newer wallets start counting at the ledger they were made in
+    const l = walletLedger({ events: [{ ...fund, ledger: first }], sequence }), full = async (m, p) => { const r = await l(m, p); return m === 'account_info' ? { ...r, ledger_index: 99_000_000 } : r; };
+    const r = await read(full); assert.equal(r.events.length > 0, read_, String(sequence)); if (!read_) assert.match(r.notes[0], /too many/); assert.equal(l.calls.filter(([m, p]) => m === 'account_tx' && !p.forward).length > 0, read_);
+  }
+});

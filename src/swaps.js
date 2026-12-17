@@ -1,0 +1,160 @@
+import { DUST, cents, coinName, history, readPool, several, twoTokens, walletChanges, worthEach } from './pools.js';
+import { DOLLARS } from './constants.js';
+import { ukDay, viaXrp } from './tax.js';
+
+const PAGE = 200, READERS = 3, KEEP_MS = 60 * 60_000, SHARES = /^03[0-9A-F]{38}$/;
+const XRP = { currency: 'XRP' }, isXrp = (c) => c.currency === 'XRP' && !c.issuer;
+const keyOf = (c) => (isXrp(c) ? 'XRP' : `${c.currency}|${c.issuer}`);
+const official = (c) => DOLLARS.get(`${c.currency}.${c.issuer}`);
+const silent = (r) => new Error(`The XRP Ledger servers did not answer (${r.error})`);
+
+/** What one transaction did to the wallet's coins, or null if it only paid a fee or moved nothing. */
+function readEvent(tx, wallet) {
+  const t = tx.tx_json, type = t.TransactionType, { balances, fee } = walletChanges(tx, wallet), moves = new Map();
+  for (const b of balances) { const coin = b.currency === 'XRP' && !b.issuer ? XRP : { currency: b.currency, issuer: b.issuer }, m = moves.get(keyOf(coin)) ?? { coin, units: 0 }; m.units += Number(b.value); moves.set(keyOf(coin), m); }
+  if (fee) { const m = moves.get('XRP') ?? { coin: XRP, units: 0 }; m.units = Math.round((m.units + fee) * 1e6) / 1e6; moves.set('XRP', m); }
+  const list = [...moves.values()].filter((m) => m.units);
+  if (!list.length) return null;
+  const up = list.some((m) => m.units > 0), down = list.some((m) => m.units < 0), shares = list.find((m) => SHARES.test(m.coin.currency));
+  const kind = shares && up && down ? (shares.units > 0 ? 'join' : 'leave') : up && down ? 'swap' : /^NFToken/.test(type) ? 'nft' : up ? 'in' : 'out';
+  const other = t.Account === wallet ? t.Destination ?? t.Owner ?? t.Issuer ?? null : t.Account;
+  return { hash: tx.hash, ledger: tx.ledger_index, order: tx.meta.TransactionIndex, date: tx.close_time_iso, kind, who: kind === 'in' || kind === 'out' ? other ?? type : null, moves: list };
+}
+
+/**
+ * Reads the whole history into `s`, so a later call carries on. `s.parts` are stretches of ledgers still to read, { min, max }, each newest
+ * first. A reader with nothing to do takes the older half of the longest stretch known to hold more than a page, or waits for one. Pages by
+ * ledger number, and by marker only inside one busy ledger.
+ */
+async function readAll(s, { address, call, late, maxEntries }) {
+  const span = (p) => p.max - p.min; let failed = false;
+  await Promise.all(Array.from({ length: READERS }, async () => {
+    while (s.parts.length && !failed && !late() && s.read <= maxEntries) {
+      let part = s.parts.find((p) => !p.busy);
+      if (!part) {
+        const long = s.parts.filter((p) => p.more && span(p) > 1).sort((a, b) => span(b) - span(a))[0];
+        if (!long) { await new Promise((r) => { setTimeout(r, 20); }); continue; }
+        const middle = Math.floor((long.min + long.max) / 2); s.parts.push(part = { min: long.min, max: middle - 1 }); long.min = middle;
+      }
+      part.busy = true;
+      try {
+        const { max } = part, r = await call('account_tx', { account: address, ledger_index_min: part.min, ledger_index_max: max, limit: PAGE, api_version: 2, ...(part.marker ? { marker: part.marker } : {}) });
+        if (r.error && r.error !== 'actNotFound') throw silent(r);
+        for (const tx of r.transactions ?? []) {
+          if (s.seen.has(tx.hash)) continue;
+          s.seen.add(tx.hash); s.read++;
+          if (tx.tx_json.Account === address) s.fees += Number(tx.tx_json.Fee) / 1e6;
+          const e = readEvent(tx, address); if (e) s.events.push(e);
+        }
+        // The older half may have been given away while this page was on its way, so stop where it now starts.
+        part.more = true;
+        if (!r.marker || r.marker.ledger < part.min) s.parts.splice(s.parts.indexOf(part), 1);
+        else if (r.marker.ledger < max) { part.max = r.marker.ledger; part.marker = undefined; } else part.marker = r.marker;
+      } catch (e) { failed = true; throw e; } finally { part.busy = false; }
+    }
+  }));
+}
+
+/** Everything the wallet holds at one ledger: { ledger, first, held: key to amount, issues, sent: how many transactions it has made }. */
+async function readHeld(address, call) {
+  const info = await call('account_info', { account: address, ledger_index: 'validated' });
+  if (info.error === 'actNotFound') return { ledger: (await call('account_lines', { account: address, ledger_index: 'validated' })).ledger_index ?? null, held: new Map(), issues: false, sent: 0 };
+  if (info.error) throw silent(info);
+  const ledger = info.ledger_index, held = new Map([['XRP', Number(info.account_data.Balance) / 1e6]]); let marker, issues = false;
+  // A wallet numbers its transactions, starting from 1 or, since 2021, from the ledger it was made in.
+  const first = (await call('account_tx', { account: address, ledger_index_min: -1, ledger_index_max: -1, forward: true, limit: 1, api_version: 2 })).transactions?.[0]?.ledger_index, n = info.account_data.Sequence;
+  const sent = first ? n - (n >= first ? first : 1) : 0;
+  do {
+    const r = await call('account_lines', { account: address, ledger_index: ledger, limit: 400, ...(marker ? { marker } : {}) });
+    if (r.error) throw silent(r);
+    for (const l of r.lines) { held.set(keyOf({ currency: l.currency, issuer: l.account }), Number(l.balance)); if (Number(l.balance) < -DUST) issues = true; }
+    marker = r.marker;
+  } while (marker);
+  return { ledger, held, issues, sent, first };
+}
+
+/** Puts a sterling value on every move of one event. Throws when a server didn't answer, so that it is tried again. */
+async function value(e, { prices, call, wanted }) {
+  const known = (c) => (isXrp(c) ? 'XRP' : official(c) ?? null), money = (asset, n) => { const v = prices.gbp(asset, Math.abs(n), e.date); return v && cents(Number(v)); };
+  const direct = (m) => { const asset = known(m.coin); return asset ? money(asset, m.units) : undefined; };
+  const throughXrp = async (coins) => { const via = await viaXrp({ coins }, e.ledger, call), one = via && prices.gbp('XRP', 1, e.date); return one ? { i: via.i, each: Number(one) * via.xrp } : null; };
+
+  if (e.kind === 'join' || e.kind === 'leave') {
+    const share = e.moves.find((m) => SHARES.test(m.coin.currency)), coins = e.moves.filter((m) => m !== share); let pool = null;
+    for (const ledger of e.kind === 'leave' ? [e.ledger, e.ledger - 1] : [e.ledger]) { // an exit that closed the pool leaves nothing to read
+      const r = await call('amm_info', { amm_account: share.coin.issuer, ledger_index: ledger });
+      if (!r.amm) { if (!['actNotFound', 'actMalformed'].includes(r.error)) throw new Error('unread'); continue; }
+      try { pool = readPool(r.amm); } catch { break; } // a kind of token that can't be read
+      if (twoTokens(pool)) pool.via = await viaXrp(pool, ledger, call);
+      break;
+    }
+    const each = pool && worthEach(pool, prices, e.date, 'gbp');
+    if (pool) share.name = pool.coins.map(coinName).join(' / ');
+    for (const m of coins) { const i = pool ? pool.coins.findIndex((c) => keyOf(c) === keyOf(m.coin)) : -1; m.gbp = each && i >= 0 ? cents(Math.abs(m.units) * each[i]) : null; }
+    share.gbp = coins.some((m) => m.gbp === null) ? null : cents(coins.reduce((t, m) => t + m.gbp, 0));
+    return;
+  }
+  if (e.moves.length === 2 && e.kind === 'swap') {
+    // Both sides are worth the same: what the XRP was worth, or the dollars, or the token with the deeper XRP pool.
+    const m = e.moves.find((x) => isXrp(x.coin)) ?? e.moves.find((x) => official(x.coin));
+    let worth = m ? direct(m) : null;
+    if (!m) { const t = await throughXrp(e.moves.map((x) => x.coin)); worth = t && cents(Math.abs(e.moves[t.i].units) * t.each); }
+    for (const x of e.moves) x.gbp = worth ?? null;
+    return;
+  }
+  for (const m of e.moves) {
+    m.gbp = direct(m) ?? null;
+    if (known(m.coin) || SHARES.test(m.coin.currency) || !wanted.has(keyOf(m.coin))) continue;
+    const t = await throughXrp([m.coin]); m.gbp = t && cents(Math.abs(m.units) * t.each);
+  }
+}
+
+const unfinished = new Map();
+/**
+ * Every swap, pool join or exit, arrival and departure of a wallet's coins, oldest first and in sterling. `public/gains.js` turns it into
+ * gains. When time runs out it gives `complete: false` and no events, because part of a history would give wrong figures. Asking again
+ * carries on.
+ */
+export async function swapReport(address, { call = history, prices, at = new Date().toISOString(), maxMs = 25_000, maxEntries = 15_000, progress = unfinished, clock = Date.now }) {
+  const started = clock(), late = () => clock() - started >= maxMs;
+  for (const [a, old] of progress) if (Date.now() - old.begun > KEEP_MS) progress.delete(a);
+  let s = progress.get(address);
+  if (!s) {
+    const now = await readHeld(address, call);
+    s = { begun: Date.now(), at, ...now, parts: [{ min: now.first ?? 1, max: now.ledger }], read: 0, fees: 0, seen: new Set(), events: [] };
+    progress.set(address, s); if (progress.size > 20) progress.delete(progress.keys().next().value);
+  }
+  const base = { address, network: 'xrpl:0', ledger: s.ledger, at: s.at }, empty = { coins: [], events: [], fees: 0 };
+  const stop = () => ({ ...base, ...empty, notes: [], complete: false, read: s.read });
+  const finish = (r) => { progress.delete(address); return { ...base, ...empty, ...r, complete: true }; };
+  if (s.issues) return finish({ notes: ['This wallet issues tokens of its own, which this page can\'t work out.'] });
+  if (s.ledger === null) return finish({ notes: [] });
+
+  if (s.sent <= maxEntries) await readAll(s, { address, call, late, maxEntries });
+  if (s.read > maxEntries || s.sent > maxEntries) return finish({ notes: [`This wallet has too many transactions for this page, which reads up to ${maxEntries.toLocaleString('en-GB')}.`] });
+  if (s.parts.length) return stop();
+
+  // Tokens that only ever arrived, such as spam, don't need a price.
+  const wanted = new Set(s.events.flatMap((e) => e.moves.filter((m) => m.units < 0).map((m) => keyOf(m.coin)))); let unread = false;
+  await several(s.events, 6, async (e) => {
+    if (e.valued) return;
+    if (late()) { unread = true; return; }
+    try { await value(e, { prices, call, wanted }); e.valued = true; } catch { unread = true; }
+  });
+  if (unread) return stop();
+
+  const events = s.events.sort((a, b) => a.ledger - b.ledger || a.order - b.order), coins = [], index = new Map(), sum = [], gross = [];
+  const at_ = (m) => {
+    const k = keyOf(m.coin);
+    if (!index.has(k)) { index.set(k, coins.length); const shares = SHARES.test(m.coin.currency); coins.push({ name: shares ? 'Pool shares' : coinName(m.coin), issuer: m.coin.issuer ?? null, kind: shares ? 'shares' : 'coins' }); sum.push(0); gross.push(0); }
+    const i = index.get(k); if (m.name) coins[i].name = m.name; sum[i] += m.units; gross[i] += Math.abs(m.units); return i;
+  };
+  const out = events.map((e) => ({ day: ukDay(e.date), kind: e.kind, who: e.who, hash: e.hash, moves: e.moves.map((m) => [at_(m), m.units, m.gbp]) }));
+  // What came in less what went out has to be what the wallet holds. If it isn't, something moved that this page can't see.
+  for (const [k, i] of index) { const want = s.held.get(k) ?? 0, got = sum[i] - (k === 'XRP' ? s.fees : 0); coins[i].ties = Math.abs(got - want) <= gross[i] * DUST + 1e-6 * (k === 'XRP' ? 1 : 0); }
+
+  const notes = [], bad = coins.filter((c) => !c.ties);
+  if (bad.length) notes.push(`What the record shows for ${bad.map((c) => c.name).join(', ')} doesn't add up to what the wallet holds, so ${bad.length === 1 ? 'it isn\'t' : 'they aren\'t'} worked out.`);
+  if (events.some((e) => e.kind === 'nft')) notes.push('This wallet bought or sold NFTs. The coins paid and received are counted, but gains on the NFTs themselves are not.');
+  return finish({ coins, events: out, fees: Math.round(s.fees * 1e6) / 1e6, notes });
+}

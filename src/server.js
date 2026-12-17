@@ -8,6 +8,7 @@ import { toTaxWorkbook, toWorkbook } from './workbook.js';
 import { paidRoute } from './paid.js';
 import { poolReport } from './pools.js';
 import { taxReport } from './tax.js';
+import { swapReport } from './swaps.js';
 import { savedBoard } from './board.js';
 import { usage } from './usage.js';
 import { serve, publicUrl as hostedAt } from './host.js';
@@ -39,7 +40,7 @@ const readWallet = (kind) => ({ address }) => {
   return a.error ? a : { ...a, kind, key: `${kind}|${a.address}` };
 };
 
-export function createApp({ scan = scanLedger, prices = loadPrices, funder = firstFunder, pools = poolReport, tax = taxReport, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
+export function createApp({ scan = scanLedger, prices = loadPrices, funder = firstFunder, pools = poolReport, tax = taxReport, swaps = swapReport, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
   const app = express();
   if (trustProxy) app.set('trust proxy', trustProxy);
   app.disable('x-powered-by');
@@ -54,7 +55,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
 
   // Only browsers people use, so robots and this project's own checks aren't counted.
   const count = (req, page) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(page); };
-  app.get(['/', '/pools', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
+  app.get(['/', '/pools', '/swaps', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
 
   app.get('/', (req, res) => res.type('html').send(frontPage(board, req.query, publicUrl)));
 
@@ -82,7 +83,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
   function report(q) {
     const hit = cached(q);
     if (hit) return hit;
-    const promise = q.kind === 'books' ? build(q.address, q.days) : prices().then((p) => (q.kind === 'tax' ? tax : pools)(q.address, { prices: p }));
+    const promise = q.kind === 'books' ? build(q.address, q.days) : prices().then((p) => ({ tax, pools, swaps })[q.kind](q.address, { prices: p }));
     cache.set(q.key, { at: Date.now(), report: promise });
     if (cache.size > 50) cache.delete(cache.keys().next().value);
     running++;
@@ -119,6 +120,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
 
   app.get('/api/report', ...free(readBooks), (_req, res) => res.json(res.locals.report));
   app.get('/api/pools', ...free(readWallet('pools')), (_req, res) => res.json(res.locals.report));
+  app.get('/api/swaps', ...free(readWallet('swaps')), (_req, res) => res.json(res.locals.report));
   app.get('/api/tax', ...free(readWallet('tax')), (_req, res) => res.json(res.locals.report));
   app.get('/api/report.xlsx', ...free(readBooks), (_req, res) => {
     const { address, days } = res.locals.q;
@@ -147,6 +149,8 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
     app.get('/v1/report', (_req, res) => res.status(503).json({ error: 'The paid endpoint is not switched on.' }));
   }
 
+  // The swaps page makes its Excel file itself, so that nothing typed into it is sent anywhere.
+  app.get('/zip.js', (_req, res) => res.type('js').sendFile(fileURLToPath(new URL('../node_modules/fflate/esm/browser.js', import.meta.url)), { dotfiles: 'allow' }));
   app.use(express.static(fileURLToPath(new URL('../public', import.meta.url)), { extensions: ['html'] }));
   app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
   app.use((e, _req, res, next) => {

@@ -188,3 +188,17 @@ test('unfinished tax records are never kept or put in an Excel file', async () =
   });
 });
 test('tax records refuse a wallet secret', async () => { await withServer({ tax: async () => assert.fail('should not be read') }, async (u) => { const r = await fetch(`${u}/api/tax?address=sEdTM1uX8pu2do5XvTnutH6HsouMaM2`); assert.equal(r.status, 400); assert.match((await r.json()).error, /secret/); }); });
+
+// --- the UK swap records
+const swapped = { address: ME, at: '2026-12-17T12:00:00Z', coins: [], events: [], fees: 0, notes: [], complete: true };
+test('swap records come as a page and as data, with what the page needs to make its own Excel file', async () => {
+  let made = 0; await withServer({ swaps: async () => { made++; return swapped; } }, async (u) => {
+    assert.match(await (await fetch(`${u}/swaps`)).text(), /<title>UK tax on XRPL token swaps/);
+    for (let i = 0; i < 2; i++) assert.deepEqual(await (await fetch(`${u}/api/swaps?address=${ME}`)).json(), swapped); assert.equal(made, 1);
+    const zip = await fetch(`${u}/zip.js`); assert.equal(zip.status, 200); assert.match(zip.headers.get('content-type'), /javascript/); assert.match(await zip.text(), /zipSync/);
+  });
+});
+test('unfinished swap records are never kept', async () => {
+  let made = 0; await withServer({ swaps: async () => { made++; return { ...swapped, complete: false, read: 400 }; } }, async (u) => { for (let i = 0; i < 2; i++) assert.equal((await (await fetch(`${u}/api/swaps?address=${ME}`)).json()).read, 400); assert.equal(made, 2); });
+});
+test('swap records refuse a wallet secret', async () => { await withServer({ swaps: async () => assert.fail('should not be read') }, async (u) => { const r = await fetch(`${u}/api/swaps?address=sEdTM1uX8pu2do5XvTnutH6HsouMaM2`); assert.equal(r.status, 400); }); });

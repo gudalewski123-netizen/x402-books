@@ -83,3 +83,10 @@ input[type=range] { padding: 0; accent-color: var(--strong); background: none; b
 @media (max-width: 560px) { .keys { grid-template-columns: repeat(3, 1fr); gap: 12px; } .keys > div { padding: 12px 0; } .keys dt { font-size: 13px; line-height: 1.3; min-height: 42px; } .keys .key { display: block; margin-bottom: 4px; } .keys dd { font-size: 19px; } .keys dd + dd { font-size: 12px; } .sheet { padding: 8px 4px; } #key span:last-child { display: block; margin-left: 0; } }
 .plain { padding-bottom: 72px; } .plain h2 { margin: 48px 0 16px; } .plain a:not(.button) { color: var(--strong); } .plain .notes { overflow-wrap: anywhere; }
 .more + .scroll { margin-top: 12px; }
+.asks { margin-top: 12px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; }
+.ask { display: grid; grid-template-columns: 1fr minmax(0, 340px); gap: 8px 20px; align-items: center; padding: 12px 14px; } .asks .ask + .ask { border-top: 1px solid var(--rule); }
+.ask p { margin: 0; font-size: 14px; color: var(--soft); } .ask a { color: var(--strong); } .ask.all { margin-top: 12px; padding-block: 0; }
+.answer { display: grid; gap: 8px; } .answer [hidden] { display: none; }
+.choices + .scroll { margin-top: 12px; }
+@media (max-width: 640px) { .ask { grid-template-columns: 1fr; } }
+.why { white-space: normal; min-width: 150px; max-width: 260px; }

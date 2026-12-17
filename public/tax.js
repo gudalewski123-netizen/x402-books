@@ -1,11 +1,7 @@
 import { $, cell, connect, count, el, flag, gbp, table, when } from './common.js';
 import { boxes, disposals, returnYear } from './tax-form.js';
+import { HMRC, day, formNotes, out, signed, units } from './tax-words.js';
 
-const units = (v) => Math.abs(v).toLocaleString('en-GB', v !== 0 && Math.abs(v) < 1 ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: 2 });
-const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const signed = (v) => (v > 0 ? `+${gbp(v)}` : gbp(v));
-const out = (url, text, title = '') => el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', title }, text);
-const HMRC = 'https://www.gov.uk/hmrc-internal-manuals/cryptoassets-manual/';
 const SHOWN = 100;
 
 /** The boxes on the capital gains form that this wallet's joins and exits fill in, for the last tax year that has ended. */
@@ -31,8 +27,7 @@ function forReturn(r) {
     coins.count ? ['The ledger doesn\'t show what you paid for the coins. Enter it in the Excel file\'s Disposals sheet, and its Tax return sheet adds up every box.'] : null,
     ['This is only what this wallet did in XRPL pools. Add anything else you sold, swapped or spent that year.'],
     ['Coins of one kind that went on the same day count as one disposal, so the number can differ from the joins and exits below.'],
-    numbered ? ['HMRC wants these pages if everything you sold that year came to more than £50,000, if your gains before losses were more than £3,000, or if you want to claim a loss. The full list is in the notes to ', out('https://www.gov.uk/government/publications/self-assessment-capital-gains-summary-sa108', 'form SA108'), '.'] : null,
-    numbered && new Date() < new Date('2027-02-01T00:00:00Z') ? ['The deadline to file online, and to pay, is ', out('https://www.gov.uk/self-assessment-tax-returns/deadlines', '31 January 2027'), '.'] : null,
+    ...(numbered ? formNotes() : []),
   ].filter(Boolean).map((n) => el('li', {}, ...n))));
   return parts;
 }
