@@ -115,3 +115,8 @@ test('when two of your wallets read one swap at different prices, dollars beat X
   const d = { name: 'RLUSD', issuer: 'rIssuer', kind: 'coins', ties: true }, a = report(A, ['XRP'], [['2026-01-01', 'in', [[0, 100, 200]], 'rExchange'], ['2026-01-10', 'out', [[0, -100, 220]], B, 'T']]), b = { ...report(B, ['XRP'], [['2026-01-10', 'in', [[0, 215, 215]], A, 'T']]), coins: [d] };
   assert.deepEqual(plain(usGains([a, b], { [from]: { is: 'day' } }), 'XRP').map((s) => s.slice(3, 6)), [[215, 200, 15]]);
 });
+test('the page\'s invented example has every transaction once, and works out fully once its questions are answered', async () => {
+  const { readFile } = await import('node:fs/promises'), d = JSON.parse(await readFile(new URL('../public/us-example.json', import.meta.url))); assert.equal(new Set(d.events.map((e) => e.hash)).size, d.events.length);
+  const blank = usGains([d]); assert.deepEqual(blank.questions.map((q) => [q.dir, q.units, q.times]), [['in', 3000, 2], ['out', 700, 1]]);
+  const done = usGains([d], { 'in|An exchange|XRP': { is: 'paid', usd: 1500, on: '2021-03-04' }, 'out|Another wallet|XRP': { is: 'mine' } }); assert.ok(done.coins.every((c) => c.status === 'ok'), JSON.stringify(done.coins)); assert.ok(done.sales.some((s) => s.acquired === 'VARIOUS') && done.sales.some((s) => s.long) && done.sales.some((s) => !s.long));
+});

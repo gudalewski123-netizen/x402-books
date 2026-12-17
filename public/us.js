@@ -55,7 +55,7 @@ function asking(g, answers, changed, add) {
       el('div', { className: 'asks' }, ...lines.slice(0, ASKED).map((l) => l.line)),
       ...(list.length > ASKED ? [el('p', { className: 'more' }, `Showing the largest ${ASKED}. The choice above answers the rest too.`)] : [])];
   };
-  return [...part('in', 'Coins that arrived', 'The ledger can\'t show what you paid for coins you sent in, or when you bought them. Both matter: coins held more than a year are taxed at lower rates. Your answers are never sent anywhere.'),
+  return [...part('in', 'Coins that arrived', 'The ledger can\'t show what you paid for coins you sent in, or when you bought them. Both matter: coins held more than a year are usually taxed at lower rates. Your answers are never sent anywhere.'),
     ...part('out', 'Coins that left', 'Moving coins to a wallet or exchange of your own isn\'t a sale. Spending them is.')];
 }
 
