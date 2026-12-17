@@ -38,8 +38,9 @@ await step('Pool report', async () => {
 });
 await step('UK swap tax', async () => {
   say((await get('/swaps')).status === 200, 'Swap tax page loads');
-  for (const f of ['swaps.js', 'gains.js', 'matching.js', 'sheets.js', 'swap-workbook.js', 'tax-words.js', 'zip.js', 'swaps-example.json']) say((await get(`/${f}`)).status === 200, `${f} loads`);
+  for (const f of ['swaps.js', 'gains.js', 'join.js', 'trades.js', 'matching.js', 'sheets.js', 'swap-workbook.js', 'tax-words.js', 'zip.js', 'swaps-example.json']) say((await get(`/${f}`)).status === 200, `${f} loads`);
   const r = await get(`/api/swaps?address=${MERCHANT}`), b = await r.json(); say(r.status === 200 && Array.isArray(b.events), `Reads swaps from the live ledger${b.error ? `: ${b.error}` : ''}`);
+  const { days } = await (await get('/api/xrp-prices')).json(); say(Object.keys(days ?? {}).length > 900, `Has XRP prices for ${Object.keys(days ?? {}).length} days`);
 });
 await step('UK tax records', async () => {
   say((await get('/tax')).status === 200, 'Tax page loads'); say((await get('/tax-form.js')).status === 200, 'Tax return figures load');

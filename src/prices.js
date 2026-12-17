@@ -10,6 +10,8 @@ export function makePrices(rows, poundRows = [], old = {}) {
   const before = (i) => Object.entries(old).map(([day, v]) => [day, v[i]]);
   const close = closes(rows, before(0)), pounds = closes(poundRows, before(1));
   return {
+    /** What one XRP closed at in pounds, by day, oldest first. */
+    pounds: () => Object.fromEntries([...pounds].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, v]) => [day, Number(v)])),
     usd(asset, amount, date) {
       if (asset === 'RLUSD' || asset === 'USDC') return new BigNumber(amount);
       const rate = asset === 'XRP' ? close.get(dayOf(date)) : null;

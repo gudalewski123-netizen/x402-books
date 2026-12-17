@@ -2,7 +2,7 @@
 export const NEW_RULES = '2027-04-06'; // the draft law on pools applies to transactions from this day
 const penny = (v) => Math.round(v * 100) / 100;
 const plus = (a, b) => (a === null || b === null ? null : penny(a + b)); // one missing figure makes the total missing
-const ukDay = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+export const ukDay = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
 
 /**
  * Each disposal, newest first: the coins put in when joining, and the pool shares given up when leaving. Everything of one kind that

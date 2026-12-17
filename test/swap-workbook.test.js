@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { toSwapWorkbook } from '../public/swap-workbook.js';
+import { joinReports } from '../public/join.js';
 import { ME, BUYER } from './helpers.js';
 
 const r = { address: ME, at: '2026-12-17T12:00:00Z', complete: true, fees: 0.02, notes: ['A note.'],
@@ -12,7 +13,7 @@ const value = (xml, at) => xml.match(new RegExp(`<c r="${at}"[^>]*>(?:<f>.*?</f>
 const cells = (xml, ...at) => at.map((c) => value(xml, c));
 
 test('the swap workbook holds the form figures, every disposal, every movement and what was answered', () => {
-  const { wb, text } = open({ [`in|${BUYER}|0`]: { is: 'paid', gbp: 1000 } });
+  const { wb, text } = open({ [`in|${BUYER}|XRP`]: { is: 'paid', gbp: 1000 } });
   assert.deepEqual([...wb.matchAll(/sheet name="([^"]+)"/g)].map((m) => m[1]), ['Summary', 'Tax return', 'Disposals', 'Movements', 'Answers']);
   assert.deepEqual(cells(text(2), 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9'), ['2025/26', '2', '1640', '1040', '600', '0', '0']);
   assert.deepEqual(cells(text(3), 'B2', 'C2', 'D2', 'E2', 'F2', 'G2', 'H2', 'I2', 'J2', 'K2', 'L2'), ['2025/26', '=1+1', BUYER, 'Worked out', '8000', '1000', '640', '360', '0', '0', '8000']);
@@ -21,4 +22,10 @@ test('the swap workbook holds the form figures, every disposal, every movement a
 });
 test('without an answer the cost is a blank to fill in, and the form figures say so', () => {
   const { text } = open({}); assert.deepEqual(cells(text(3), 'C3', 'E3', 'G3', 'H3'), ['XRP', 'Needs an answer', '640', undefined]); assert.equal(value(text(2), 'C9'), '1'); assert.equal(value(text(5), 'H2'), 'Not answered'); assert.match(text(2), /1 question on the Answers sheet has no answer/);
+});
+test('several wallets and an exchange file are all named, with where each movement was and any fee', () => {
+  const j = joinReports([r, { ...r, address: BUYER, events: [] }], [{ name: 'Kraken', trades: [{ id: 'T1', day: '2025-08-01', units: -100, gbp: 200, fee: 0.5 }] }]);
+  const z = unzipSync(toSwapWorkbook(j, { [`in|${BUYER}|XRP`]: { is: 'day' } }, zipSync)), text = (n) => strFromU8(z[`xl/worksheets/sheet${n}.xml`]);
+  assert.deepEqual(cells(text(1), 'A2', 'B2', 'A3', 'B3', 'A4', 'B4'), ['Address', ME, 'Address', BUYER, 'Exchange trades', 'Kraken']); assert.match(text(2), /these wallets and files/);
+  const last = [...text(4).matchAll(/<row r="(\d+)"/g)].at(-1)[1]; assert.deepEqual(cells(text(4), ...['C', 'F', 'G', 'I', 'J', 'K'].map((c) => c + last)), ['Sold on an exchange', '-100', '200', undefined, 'Kraken', '0.5']);
 });

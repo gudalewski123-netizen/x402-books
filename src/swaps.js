@@ -109,6 +109,22 @@ async function value(e, { prices, call, wanted }) {
   }
 }
 
+/**
+ * What some of a wallet's transactions were worth in pounds, a list for each in the order of its moves. The report leaves tokens that only
+ * ever arrived without a price. Someone's other wallet may have sold the same token, and then what it was worth matters.
+ */
+export async function worthOf(address, hashes, { call = history, prices }) {
+  const worth = {};
+  await several(hashes, 4, async (hash) => {
+    const tx = await call('tx', { transaction: hash, api_version: 2 });
+    if (tx.error === 'txnNotFound') return;
+    if (tx.error) throw silent(tx);
+    const e = readEvent(tx, address); if (!e) return;
+    await value(e, { prices, call, wanted: new Set(e.moves.map((m) => keyOf(m.coin))) }); worth[hash] = e.moves.map((m) => m.gbp);
+  });
+  return { address, worth };
+}
+
 const unfinished = new Map();
 /**
  * Every swap, pool join or exit, arrival and departure of a wallet's coins, oldest first and in sterling. `public/gains.js` turns it into

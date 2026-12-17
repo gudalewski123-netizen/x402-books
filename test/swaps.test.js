@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makePrices } from '../src/prices.js';
-import { swapReport } from '../src/swaps.js';
+import { swapReport, worthOf } from '../src/swaps.js';
 import { gains } from '../public/gains.js';
 import { ME, BUYER, RLUSD } from './helpers.js';
 import { AMM, CAT, DOG, SHARES, key, walletLedger } from './wallet-ledger.js';
@@ -78,3 +78,9 @@ test('a robot is turned away before its history is read', async () => {
     const r = await read(full); assert.equal(r.events.length > 0, read_, String(sequence)); if (!read_) assert.match(r.notes[0], /too many/); assert.equal(l.calls.filter(([m, p]) => m === 'account_tx' && !p.forward).length > 0, read_);
   }
 });
+
+test('an arrival that wasn\'t priced can be priced later, when another wallet turns out to have sold that token', async () => {
+  const l = walletLedger({ events: [fund, { type: 'Payment', by: BUYER, to: ME, date: '2025-07-01', tokens: [[CAT, 100]] }], pools: { [key(CAT)]: { xrp: 100, held: 1000 } } });
+  assert.equal((await read(l)).events[1].moves[0][2], null); assert.deepEqual(await worthOf(ME, ['T1', 'T0', 'T9'], { call: l, prices }), { address: ME, worth: { T1: [20], T0: [1600] } });
+});
+test('a server that doesn\'t answer is not taken for a missing price', async () => { await assert.rejects(worthOf(ME, ['T0'], { call: async () => ({ error: 'noNetwork' }), prices }), /did not answer/); });

@@ -33,6 +33,7 @@ export function walletLedger({ events, pools = {}, lp = null, page = 100, broken
     }
     if (method === 'amm_info' && p.amm_account) return p.amm_account === AMM && lp ? { amm: { account: AMM, amount: String(lp[0] * 1e6), amount2: { ...lp[3], value: String(lp[1]) }, lp_token: { ...SHARES, value: String(lp[2]) } } } : { error: 'actNotFound' };
     if (method === 'amm_info') { const found = pools[key(p.asset2)]; return found ? { amm: { account: 'rX', amount: String(found.xrp * 1e6), amount2: { ...p.asset2, value: String(found.held) }, lp_token: { currency: '03', issuer: 'rX', value: '1' } } } : { error: 'actNotFound' }; }
+    if (method === 'tx') return txs.find((t) => t.hash === p.transaction) ?? { error: 'txnNotFound' };
     throw new Error(method);
   };
   return Object.assign(call, { calls, key });

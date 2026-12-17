@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Quotes } from '../src/paid.js';
+import { makePrices } from '../src/prices.js';
 import { withServer, sign, pay, PAID, ME, BUYER } from './helpers.js';
 
 test('people get the report and the workbook free', () => withServer({}, async (u, calls) => {
@@ -202,3 +203,13 @@ test('unfinished swap records are never kept', async () => {
   let made = 0; await withServer({ swaps: async () => { made++; return { ...swapped, complete: false, read: 400 }; } }, async (u) => { for (let i = 0; i < 2; i++) assert.equal((await (await fetch(`${u}/api/swaps?address=${ME}`)).json()).read, 400); assert.equal(made, 2); });
 });
 test('swap records refuse a wallet secret', async () => { await withServer({ swaps: async () => assert.fail('should not be read') }, async (u) => { const r = await fetch(`${u}/api/swaps?address=sEdTM1uX8pu2do5XvTnutH6HsouMaM2`); assert.equal(r.status, 400); }); });
+test('reading several wallets in a row isn\'t stopped by the limit for one report', () => withServer({ freeLimit: 1, swaps: async (address) => ({ ...swapped, address, complete: false, read: 1 }) }, async (u) => {
+  const go = async () => (await fetch(`${u}/api/swaps?address=${ME}`)).status; assert.deepEqual([await go(), await go(), await go(), await go()], [200, 200, 200, 429]);
+}));
+test('the page can ask for every day\'s XRP price, without saying which days it wants', () => withServer({ prices: async () => makePrices([], [[Date.parse('2026-12-16') / 1000, 0, 0, 0, '1.5']], { '2024-03-01': [0.6, 0.475] }) }, async (u) => {
+  assert.deepEqual(await (await fetch(`${u}/api/xrp-prices`)).json(), { currency: 'GBP', days: { '2024-03-01': 0.475, '2026-12-16': 1.5 } });
+}));
+test('prices a few transactions by their hashes, and nothing else', () => withServer({ worth: async (address, hashes) => ({ address, worth: { [hashes[0]]: [hashes.length] } }) }, async (u) => {
+  const H = 'A'.repeat(64), get = (q) => fetch(`${u}/api/worth?address=${ME}&hashes=${q}`); assert.deepEqual(await (await get(`${H},${'B'.repeat(64)}`)).json(), { address: ME, worth: { [H]: [2] } });
+  for (const q of ['', 'x', `${H},x`, Array(21).fill(H).join(',')]) assert.equal((await get(q)).status, 400);
+}));

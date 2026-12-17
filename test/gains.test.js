@@ -33,7 +33,7 @@ const trader = (...more) => report(['XRP', 'CAT'], [
   ['2025-05-01', 'in', [[XRP, 1000, 1600]], 'rExchange'],
   ['2025-05-02', 'swap', [[XRP, -400, 640], [CAT, 8000, 640]]],
   ['2025-07-01', 'swap', [[CAT, -8000, 1000], [XRP, 500, 1000]]], ...more]);
-const key = 'in|rExchange|0';
+const key = 'in|rExchange|XRP';
 test('a token bought and sold here is worked out without asking anything', () => {
   const r = gains(trader());
   assert.deepEqual(of(r, CAT).map((d) => [d.year, d.proceeds, d.cost, d.gain]), [['2025/26', 1000, 640, 360]]); assert.equal(r.coins[CAT].status, 'ok');
@@ -54,7 +54,7 @@ test('bought earlier: the amount paid is spread over the coins and goes straight
 test('a typed amount that is not a number counts as no answer', () => { for (const gbp of [undefined, null, NaN, -1, '']) assert.equal(gains(trader(), { [key]: { is: 'paid', gbp } }).coins[XRP].status, 'ask'); });
 test('paying nothing is an answer', () => assert.deepEqual(of(gains(trader(), { [key]: { is: 'paid', gbp: 0 } }), XRP).map((d) => d.cost), [0]));
 
-const away = ['2025-08-01', 'out', [[XRP, -300, 900]], 'rElsewhere'], gone = 'out|rElsewhere|0';
+const away = ['2025-08-01', 'out', [[XRP, -300, 900]], 'rElsewhere'], gone = 'out|rElsewhere|XRP';
 test('coins moved to your own wallet are still yours, so nothing is sold and the average keeps them', () => {
   const r = gains(trader(away), { [key]: { is: 'day' }, [gone]: { is: 'mine' } }); assert.equal(of(r, XRP).length, 1); assert.equal(r.coins[XRP].left, 1100);
 });
@@ -79,7 +79,7 @@ test('a coin that never left is not asked about', () => {
 });
 test('arrivals are grouped by who sent them and by coin', () => {
   const g = groups(report(['XRP', 'CAT'], [['2025-05-01', 'in', [[0, 1, 2]], 'rA'], ['2025-06-01', 'in', [[0, 3, 4]], 'rA'], ['2025-06-01', 'in', [[1, 3, null]], 'rA'], ['2025-06-01', 'in', [[0, 3, 4]], 'rB']]));
-  assert.deepEqual(g.map((x) => [x.key, x.units, x.gbp, x.times]), [['in|rA|0', 4, 6, 2], ['in|rA|1', 3, null, 1], ['in|rB|0', 3, 4, 1]]);
+  assert.deepEqual(g.map((x) => [x.key, x.units, x.gbp, x.times]), [['in|rA|XRP', 4, 6, 2], ['in|rA|CAT.rIssuer', 3, null, 1], ['in|rB|XRP', 3, 4, 1]]);
 });
 test('no price for a swap means no gain for either coin', () => {
   const r = gains(report(['CAT', 'DOG'], [['2025-05-01', 'swap', [[0, 10, 5], [1, -1, 5]]], ['2025-05-02', 'swap', [[0, -10, null], [1, 2, null]]]])); assert.equal(r.coins[0].status, 'price'); assert.equal(of(r, 0)[0].gain, null);
@@ -101,7 +101,7 @@ test('swaps on one day are one disposal of each coin', () => {
 });
 test('says how many questions are still open, because an unanswered departure may be a missing sale', () => {
   const only = report(['XRP'], [['2025-05-01', 'in', [[0, 1000, 1600]], 'rExchange'], ['2025-08-01', 'out', [[0, -300, 900]], 'rElsewhere']]);
-  const r = gains(only, { 'in|rExchange|0': { is: 'day' } }); assert.deepEqual([r.disposals.length, r.open], [0, 1]);
-  assert.equal(gains(only, { 'in|rExchange|0': { is: 'day' }, 'out|rElsewhere|0': { is: 'mine' } }).open, 0);
-  const typedLater = gains(only, { 'in|rExchange|0': { is: 'paid' }, 'out|rElsewhere|0': { is: 'mine' } }); assert.equal(typedLater.questions.length, 1); // nothing was sold, so what it cost doesn't matter
+  const r = gains(only, { 'in|rExchange|XRP': { is: 'day' } }); assert.deepEqual([r.disposals.length, r.open], [0, 1]);
+  assert.equal(gains(only, { 'in|rExchange|XRP': { is: 'day' }, 'out|rElsewhere|XRP': { is: 'mine' } }).open, 0);
+  const typedLater = gains(only, { 'in|rExchange|XRP': { is: 'paid' }, 'out|rElsewhere|XRP': { is: 'mine' } }); assert.equal(typedLater.questions.length, 1); // nothing was sold, so what it cost doesn't matter
 });

@@ -64,11 +64,13 @@ For UK Capital Gains Tax, swapping one token for another counts as selling it. T
 loss on each coin, matched in HMRC's order, with the figures for the tax return and an Excel file.
 
 A token bought and sold in the wallet needs nothing from you. For coins that came from or went somewhere else, the page asks what they
-were. The sums are done in the page, so your answers are never sent anywhere.
+were. You can add your other wallets and your exchange's XRP trades, because HMRC averages a coin's cost across everywhere you hold it. The
+sums are done in the page, so your answers and files are never sent anywhere.
 
 [How it is worked out](docs/uk-swap-design.md) covers the method, the questions and what it leaves out.
 
-The same movements as JSON: `GET /api/swaps?address=r...`. When `complete` is false, ask again and it carries on.
+The same movements as JSON: `GET /api/swaps?address=r...`. When `complete` is false, ask again and it carries on. `GET /api/xrp-prices` gives XRP's
+close in pounds for each day.
 
 ## UK pool tax
 
@@ -112,7 +114,7 @@ npm run testnet:buy
 
 - **Pool earnings:** only pools the wallet is in now are covered. A pool needs XRP or official RLUSD or USDC in it for dollar figures.
   Reading stops after 25 seconds, and asking again carries on from there.
-- **Not tax or investment advice.** The UK tax pages cover one wallet, and the ledger can't show what coins you sent in had cost.
+- **Not tax or investment advice.** The UK pool tax page covers one wallet, and the ledger can't show what coins you sent in had cost.
 - **Counting use:** the app logs how many times pages are opened and reports are made each day. It never logs a wallet address or who
   made a report.
 - **x402 payments:** a scan stops at about 6,000 ledger entries or 20 seconds, and the report says how far back it got.

@@ -8,13 +8,16 @@ export const SMALL = 1; // pounds. Less than this from or to one account, in one
 const penny = (v) => Math.round(v * 100) / 100 + 0;
 const plus = (a, b) => (a === null || b === null ? null : a + b); // one missing figure makes the total missing
 
+/** A name for a coin that stays the same whichever wallets are read. A pool's shares go by the pool, whose name isn't always known. */
+export const coinKey = (c) => (c.issuer === null ? c.name : `${c.kind === 'shares' ? 'shares' : c.name}.${c.issuer}`);
+
 /** Coins that arrived or left without a swap, put together by who sent or received them. */
 export function groups(report) {
-  const found = new Map();
+  const found = new Map(), names = report.coins.map(coinKey);
   for (const e of report.events) {
     if (e.kind !== 'in' && e.kind !== 'out') continue;
     for (const [coin, units, gbp] of e.moves) {
-      const key = `${e.kind}|${e.who}|${coin}`, g = found.get(key) ?? { key, dir: e.kind, who: e.who, coin, units: 0, gbp: 0, times: 0, first: e.day, last: e.day }; found.set(key, g);
+      const key = `${e.kind}|${e.who}|${names[coin]}`, g = found.get(key) ?? { key, dir: e.kind, who: e.who, coin, units: 0, gbp: 0, times: 0, first: e.day, last: e.day }; found.set(key, g);
       g.units += Math.abs(units); g.gbp = plus(g.gbp, gbp); g.times++; g.last = e.day;
     }
   }
@@ -32,17 +35,18 @@ function settle(g, answer, units, gbp, day) {
 }
 
 /**
- * @param report what `/api/swaps` gives: coins, and events oldest first, each with its moves [coin, how many, pounds]
+ * @param report what `/api/swaps` gives: coins, and events oldest first, each with its moves [coin, how many, pounds, and any
+ * fee for selling]
  * @param answers by group key: { is: 'day' | 'paid' | 'mine' | 'gone' | 'got', gbp }
  * @returns each coin's state, each disposal (one per coin per day, newest first), and the questions that matter
  */
 export function gains(report, answers = {}) {
   const all = groups(report), byKey = new Map(all.map((g) => [g.key, g])), small = { in: 0, out: 0 };
-  const coins = report.coins.map((c) => ({ ...c, moves: [], open: false, rules: false }));
-  for (const e of report.events) for (const [i, units, gbp] of e.moves) {
-    const c = coins[i], g = byKey.get(`${e.kind}|${e.who}|${i}`);
+  const names = report.coins.map(coinKey), coins = report.coins.map((c) => ({ ...c, moves: [], open: false, rules: false }));
+  for (const e of report.events) for (const [i, units, gbp, fee = 0] of e.moves) {
+    const c = coins[i], g = byKey.get(`${e.kind}|${e.who}|${names[i]}`);
     if ((e.kind === 'join' || e.kind === 'leave') && e.day >= NEW_RULES) { c.rules = true; continue; }
-    const now = g ? settle(g, answers[g.key], units, gbp, e.day) : [{ day: e.day, shares: units, gbp }];
+    const now = g ? settle(g, answers[g.key], units, gbp, e.day) : [{ day: e.day, shares: units, gbp, fee }];
     if (now) c.moves.push(...now); else if (g.dir === 'out') c.unsaid = true; else c.open = true;
   }
   const disposals = [];
@@ -56,7 +60,7 @@ export function gains(report, answers = {}) {
       if (m.shares >= 0) return;
       const { sameDay, within30, average, cost } = matched[n];
       const d = days.get(m.day) ?? { day: m.day, year: taxYear(m.day), coin: i, name: c.name, issuer: c.issuer, kind: c.kind, amount: 0, proceeds: 0, cost: 0, matched: { sameDay: 0, within30: 0, average: 0 } }; days.set(m.day, d);
-      d.amount -= m.shares; d.proceeds = plus(d.proceeds, m.gbp); d.cost += cost; d.matched.sameDay += sameDay; d.matched.within30 += within30; d.matched.average += average;
+      d.amount -= m.shares; d.proceeds = plus(d.proceeds, m.gbp); d.cost += cost + (m.fee ?? 0); d.matched.sameDay += sameDay; d.matched.within30 += within30; d.matched.average += average;
     });
     for (const d of days.values()) {
       const ok = c.status === 'ok'; d.proceeds = d.proceeds === null ? null : penny(d.proceeds); d.cost = ok ? penny(d.cost) : null;

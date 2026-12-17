@@ -23,6 +23,23 @@ export function table(heads, rows, foot) {
 
 export const flag = (label, value, meaning) => el('div', {}, el('dt', {}, label), el('dd', {}, value), el('dd', {}, meaning));
 
+/** True for something that looks like a wallet's secret rather than its address. */
+export const secretLike = (text) => /^(s[A-Za-z0-9]{20,}|([a-z]+\s+){5,}[a-z]+)$/i.test(text) && !/^r/.test(text);
+export const CLEARED = 'That looked like a wallet secret, so it was cleared and not sent. Addresses start with r.';
+export const trouble = (e) => (e instanceof TypeError ? 'Couldn\'t reach the server. Check your connection and try again.' : e.message);
+
+/** Asks the server for one report, again while `waiting` has words for it, which `say` shows. Gives null once `live` says nobody wants it. */
+export async function request(path, query, { waiting = () => null, say = () => {}, live = () => true } = {}) {
+  for (let go = 1; ; go++) {
+    const res = await fetch(`${path}?${new URLSearchParams(query)}`), body = await res.json();
+    if (!live()) return null;
+    if (!res.ok) throw new Error(body.error);
+    const wait = waiting(body); if (!wait) return body;
+    if (go === 8) throw new Error('This wallet has a very long history and it isn\'t finished. Press the button again to carry on from here.');
+    say(wait);
+  }
+}
+
 /**
  * Connects the form to one kind of report: checks for a pasted secret, asks the server, shows the answer. `ask` gives the
  * request's path and query from the address; `show` draws the report. Returns a function that runs it. Where a report can take
@@ -32,31 +49,22 @@ export function connect(ask, show, waiting = () => null) {
   let latest = 0;
   async function run() {
     const address = $('address').value.trim(), mine = ++latest;
-    if (/^(s[A-Za-z0-9]{20,}|([a-z]+\s+){5,}[a-z]+)$/i.test(address) && !/^r/.test(address)) {
+    if (secretLike(address)) {
       $('address').value = ''; $('result').hidden = true; $('message').className = 'error';
-      $('message').textContent = 'That looked like a wallet secret, so it was cleared and not sent. Addresses start with r.';
+      $('message').textContent = CLEARED;
       return;
     }
     const { path, query } = ask(address);
     $('message').className = ''; $('message').textContent = 'Reading the ledger. Busy addresses can take up to half a minute.';
     $('result').hidden = true; $('go').disabled = true;
     try {
-      let body;
-      for (let go = 1; ; go++) {
-        const res = await fetch(`${path}?${new URLSearchParams({ address, ...query })}`);
-        body = await res.json();
-        if (mine !== latest) return;
-        if (!res.ok) throw new Error(body.error);
-        const wait = waiting(body);
-        if (!wait) break;
-        if (go === 8) throw new Error('This wallet has a very long history and it isn\'t finished. Press the button again to carry on from here.');
-        $('message').textContent = wait;
-      }
+      const body = await request(path, { address, ...query }, { waiting, say: (t) => { $('message').textContent = t; }, live: () => mine === latest });
+      if (!body) return;
       show(body, query); $('message').textContent = ''; $('result').hidden = false;
     } catch (e) {
       if (mine !== latest) return;
       $('message').className = 'error';
-      $('message').textContent = e instanceof TypeError ? 'Couldn\'t reach the server. Check your connection and try again.' : e.message;
+      $('message').textContent = trouble(e);
     } finally { if (mine === latest) $('go').disabled = false; }
   }
   $('form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
