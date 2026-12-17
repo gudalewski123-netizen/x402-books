@@ -30,10 +30,22 @@ test('the tax workbook lists every coin and exit, leaves room for what coins cos
       { amm: ME, name: 'XRP / RLUSD', kind: 'join', date: '2026-05-01T23:30:00Z', day: '2026-05-02', year: '2026/27', shares: 10, gbp: 120, cost: null, gain: null, matched: null, hash: tx, coins: [{ name: 'XRP', issuer: null, units: -50, gbp: 60, entitled: 25 }, { name: 'RLUSD', issuer: ME, units: -100, gbp: 60, entitled: 50 }] },
     ] };
   const z = unzipSync(toTaxWorkbook(r)), text = (n) => strFromU8(z[`xl/worksheets/sheet${n}.xml`]), wb = strFromU8(z['xl/workbook.xml']);
-  for (const n of ['Summary', 'Joins', 'Exits', 'Coins received']) assert.match(wb, new RegExp(`name="${n}"`));
+  assert.deepEqual([...wb.matchAll(/sheet name="([^"]+)"/g)].map((m) => m[1]), ['Summary', 'Tax return', 'Disposals', 'Joins', 'Exits', 'Coins received']); assert.match(wb, /fullCalcOnLoad="1"/);
   const value = (xml, at) => xml.match(new RegExp(`<c r="${at}"[^>]*>(?:<f>(.*?)</f>)?(?:<v>(.*?)</v>|<is><t[^>]*>(.*?)</t></is>)`))?.slice(1).find((v) => v !== undefined);
-  // Joins: UK day, year, pool, coin, issuer, amount, value, cost to fill in, gain, coins entitled to, transaction
-  assert.deepEqual(['A2', 'B2', 'D2', 'F2', 'G2', 'H2', 'I2', 'J2'].map((c) => value(text(2), c)), ['46144', '2026/27', 'XRP', '50', '60', undefined, 'IF(H2=&quot;&quot;,&quot;&quot;,G2-H2)', '25']); assert.match(text(2), /<c r="H2"/);
-  assert.deepEqual(['D2', 'E2', 'F2', 'G2', 'H2', 'I2', 'J2'].map((c) => value(text(3), c)), ['5', '87.5', '60', '27.5', '0', '0', '5']);
-  assert.deepEqual(['D3', 'F3', 'G3'].map((c) => value(text(4), c)), ['=1+1', '100', '50']); assert.doesNotMatch(text(4), /<f>/); assert.match(text(1), /27\.5/); assert.match(text(1), /A note\./);
+  const q = (t) => t.replaceAll('"', '&quot;').replaceAll('>', '&gt;').replaceAll('<', '&lt;');
+  // Disposals: UK day, tax year, what was sold, issuer, pools, amount, value, cost, gain. The cost of a coin is left to fill in.
+  assert.deepEqual(['B2', 'C2', 'F2', 'G2', 'H2', 'I2'].map((c) => value(text(3), c)), ['2026/27', 'XRP / RLUSD pool shares', '5', '87.5', '60', q('IF(OR(G2="",H2=""),"",ROUND(G2-H2,2))')]);
+  assert.deepEqual(['A3', 'C3', 'F3', 'G3', 'H3'].map((c) => value(text(3), c)), ['46144', 'XRP', '50', '60', undefined]); assert.match(text(3), /<c r="H3"/);
+  assert.match(text(3), /<\/f><v>27\.5<\/v>/); // the answer is stored too, for viewers that don't calculate
+  // Tax return: the form's boxes, added up from the sheet above
+  assert.deepEqual(['A4', 'C4', 'A5', 'C5', 'A6', 'C6', 'A7', 'C7', 'A8', 'C8', 'C9', 'C10'].map((c) => value(text(2), c)), ['13.1', q('COUNTIFS(Disposals!$B$2:$B$4,C$3)'), '13.2', q('SUMIFS(Disposals!$G$2:$G$4,Disposals!$B$2:$B$4,C$3)'), '13.3', q('SUMIFS(Disposals!$H$2:$H$4,Disposals!$B$2:$B$4,C$3)'), '13.4', q('SUMIFS(Disposals!$I$2:$I$4,Disposals!$B$2:$B$4,C$3,Disposals!$I$2:$I$4,">0")'), '13.5', q('-SUMIFS(Disposals!$I$2:$I$4,Disposals!$B$2:$B$4,C$3,Disposals!$I$2:$I$4,"<0")'), q('COUNTIFS(Disposals!$B$2:$B$4,C$3,Disposals!$H$2:$H$4,"")'), q('COUNTIFS(Disposals!$B$2:$B$4,C$3,Disposals!$G$2:$G$4,"")')]);
+  assert.deepEqual(['C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10'].map((c) => text(2).match(new RegExp(`r="${c}"[^>]*><f>[^<]*</f><v>(.*?)</v>`))[1]), ['3', '207.5', '60', '27.5', '0', '2', '0']); // shares and coins together
+  // Joins: UK day, year, pool, coin, issuer, amount, value, coins entitled to, transaction
+  assert.deepEqual(['A2', 'B2', 'D2', 'F2', 'G2', 'H2'].map((c) => value(text(4), c)), ['46144', '2026/27', 'XRP', '50', '60', '25']); assert.doesNotMatch(text(4), /<f>/);
+  assert.deepEqual(['D2', 'E2', 'F2', 'G2', 'H2', 'I2', 'J2'].map((c) => value(text(5), c)), ['5', '87.5', '60', '27.5', '0', '0', '5']);
+  assert.deepEqual(['D3', 'F3', 'G3'].map((c) => value(text(6), c)), ['=1+1', '100', '50']); assert.doesNotMatch(text(6), /<f>/); assert.match(text(1), /27\.5/); assert.match(text(1), /A note\./);
+});
+test('a wallet with nothing to declare still gets an Excel file, with no broken sums in it', () => {
+  const z = unzipSync(toTaxWorkbook({ address: ME, at: '2026-12-16T12:00:00Z', complete: true, notes: [], pools: [], years: [], rows: [] }));
+  for (const n of [2, 3]) assert.doesNotMatch(strFromU8(z[`xl/worksheets/sheet${n}.xml`]), /<f>/);
 });

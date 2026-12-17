@@ -16,6 +16,17 @@ values and transaction. For each exit it also works out the gain on the pool sha
   sections 104, 105 and 106A).
 - Whether this treatment applies depends on the facts, including who owns the coins while they are in the pool.
 
+**For the tax return.** The page and the Excel file give the figures for boxes 13.1 to 13.5 of the 2025-26 capital gains pages
+([SA108](https://www.gov.uk/government/publications/self-assessment-capital-gains-summary-sa108)): number of disposals, proceeds,
+costs, gains and losses.
+- The form wants gains and losses apart, so they are added up one disposal at a time instead of netted off.
+- Everything of one kind disposed of on the same day is one disposal (section 105(1)(a), which section 104(3) extends to tokens). Putting
+  XRP into two pools on one day is one disposal of XRP. Two exits from one pool on one day are one disposal of its shares.
+- Coins put in have no cost on the ledger, so nothing is shown for their cost, gain or loss. Once a cost is typed into the Excel
+  file's Disposals sheet, its Tax return sheet adds up the boxes and counts what is still missing.
+- The page shows the last tax year that has ended. Box numbers are shown for 2025/26 only, because that is the form they were read from.
+- The figures cover one wallet's pool activity. Everything else sold, swapped or spent that year has to be added.
+
 **From 6 April 2027.** A [draft law](https://www.gov.uk/government/publications/cryptoasset-loans-and-liquidity-pools) would change
 this. Joins and exits from that date are listed but not worked out. Under the draft, the number of coins each join entitled the
 wallet to will matter, so the Excel file records it now.

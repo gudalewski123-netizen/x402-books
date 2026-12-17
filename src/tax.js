@@ -1,8 +1,8 @@
 import { rpc } from './ledger.js';
 import { DUST, cents, coinChange, coinName, history, lineUp, readPool, several, sharesHeld, twoTokens, walletChanges, worthEach } from './pools.js';
+import { NEW_RULES } from '../public/tax-form.js';
 
 const KINDS = ['AMMDeposit', 'AMMWithdraw', 'AMMCreate', 'AMMClawback'];
-const NEW_RULES = '2027-04-06'; // the draft law on pools applies to transactions from this day
 const KEEP_MS = 60 * 60_000;
 // These two servers can list one type of transaction at a time. Others ignore the request and send everything, which is slower but still right.
 const BY_TYPE = process.env.XRPL_RPC_URLS ? undefined : ['https://s2.ripple.com:51234/', 'https://s1.ripple.com:51234/'];

@@ -1,4 +1,5 @@
 import { $, cell, connect, count, el, flag, gbp, table, when } from './common.js';
+import { boxes, disposals, returnYear } from './tax-form.js';
 
 const units = (v) => Math.abs(v).toLocaleString('en-GB', v !== 0 && Math.abs(v) < 1 ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: 2 });
 const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -6,6 +7,35 @@ const signed = (v) => (v > 0 ? `+${gbp(v)}` : gbp(v));
 const out = (url, text, title = '') => el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', title }, text);
 const HMRC = 'https://www.gov.uk/hmrc-internal-manuals/cryptoassets-manual/';
 const SHOWN = 100;
+
+/** The boxes on the capital gains form that this wallet's joins and exits fill in, for the last tax year that has ended. */
+function forReturn(r) {
+  const list = disposals(r.rows), year = returnYear(list, r.at);
+  if (!year) return [];
+  const { shares, coins } = boxes(list, year), numbered = year === '2025/26', ask = 'Needs cost';
+  const lines = [
+    ['13.1', 'Number of disposals', shares.count.toLocaleString('en-GB'), coins.count.toLocaleString('en-GB')],
+    ['13.2', 'Disposal proceeds', gbp(shares.proceeds), gbp(coins.proceeds)],
+    ['13.3', 'Allowable costs', gbp(shares.cost), ask],
+    ['13.4', 'Gains, before losses', gbp(shares.gains), ask],
+    ['13.5', 'Losses', gbp(shares.losses), ask],
+  ];
+  const figures = table([...(numbered ? [['Box']] : []), ['On the form'], ...(shares.count ? [['Pool shares', 'n']] : []), ...(coins.count ? [['Coins put in', 'n']] : [])],
+      lines.map(([box, name, a, b]) => [...(numbered ? [cell(box)] : []), cell(name), ...(shares.count ? [cell(a, 'n')] : []), ...(coins.count ? [cell(b, 'n')] : [])]));
+  figures.classList.add('fits');
+  const parts = [el('h3', {}, `For your ${year} tax return`), el('p', { className: 'more' }, 'The cryptoassets section of the capital gains pages.'), figures];
+  const noValue = shares.noValue + coins.noValue;
+  if (shares.noCost) parts.push(el('p', { className: 'warning' }, `Not complete: ${count(shares.noCost, 'disposal')} of pool shares could not be worked out, so costs, gains and losses are missing ${shares.noCost === 1 ? 'it' : 'them'}.`));
+  if (noValue) parts.push(el('p', { className: 'warning' }, `Not complete: ${count(noValue, 'disposal')} had no sterling price, so proceeds are missing ${noValue === 1 ? 'it' : 'them'}.`));
+  parts.push(el('ul', { className: 'notes' }, ...[
+    coins.count ? ['The ledger doesn\'t show what you paid for the coins. Enter it in the Excel file\'s Disposals sheet, and its Tax return sheet adds up every box.'] : null,
+    ['This is only what this wallet did in XRPL pools. Add anything else you sold, swapped or spent that year.'],
+    ['Coins of one kind that went on the same day count as one disposal, so the number can differ from the joins and exits below.'],
+    numbered ? ['HMRC wants these pages if everything you sold that year came to more than £50,000, if your gains before losses were more than £3,000, or if you want to claim a loss. The full list is in the notes to ', out('https://www.gov.uk/government/publications/self-assessment-capital-gains-summary-sa108', 'form SA108'), '.'] : null,
+    numbered && new Date() < new Date('2027-02-01T00:00:00Z') ? ['The deadline to file online, and to pay, is ', out('https://www.gov.uk/self-assessment-tax-returns/deadlines', '31 January 2027'), '.'] : null,
+  ].filter(Boolean).map((n) => el('li', {}, ...n))));
+  return parts;
+}
 
 function show(r) {
   const parts = [], joins = r.rows.filter((x) => x.kind === 'join').length, exits = r.rows.length - joins;
@@ -20,9 +50,10 @@ function show(r) {
     const worked = r.rows.filter((x) => x.year === y.year && x.gain !== null).length;
     return flag(y.year, worked ? signed(y.gain) : 'Not worked out', worked ? `${y.gain < 0 ? 'loss' : 'gain'} on pool shares, from ${worked < y.exits ? `${worked.toLocaleString('en-GB')} of ` : ''}${count(y.exits, 'exit')}` : 'see the note above');
   })));
+  parts.push(...forReturn(r));
   parts.push(el('h3', {}, 'By tax year'), table([['Tax year'], ['Times joined', 'n'], ['Coins put in', 'n'], ['Times left', 'n'], ['Coins taken out', 'n'], ['Cost of shares', 'n'], ['Gain or loss', 'n'], ...(r.years.some((y) => y.leftOut) ? [['Not worked out', 'n']] : [])],
     r.years.map((y) => [cell(y.year), cell(y.joins.toLocaleString('en-GB'), 'n'), cell(y.joins ? gbp(y.given) : '', 'n'), cell(y.exits.toLocaleString('en-GB'), 'n'), cell(y.exits ? gbp(y.proceeds) : '', 'n'), cell(y.exits ? gbp(y.cost) : '', 'n'), cell(y.exits ? signed(y.gain) : '', 'n'), ...(r.years.some((z) => z.leftOut) ? [cell(y.leftOut ? y.leftOut.toLocaleString('en-GB') : '', 'n')] : [])])));
-  parts.push(el('p', { className: 'more' }, `${r.years.some((y) => y.leftOut) ? 'Coins taken out, cost and gain leave out anything not worked out. ' : ''}The gain or loss is on pool shares only. Joining can also make a gain on the coins you put in, and that needs what you paid for them. The Excel file has a column for it.`));
+  parts.push(el('p', { className: 'more' }, `${r.years.some((y) => y.leftOut) ? 'Coins taken out, cost and gain leave out anything not worked out. ' : ''}The gain or loss is on pool shares only. Joining can also make a gain on the coins you put in, and that needs what you paid for them. The Excel file has a column for it, in its Disposals sheet.`));
 
   parts.push(el('h3', {}, 'Every join and exit'), table([['Date (UK)'], ['Pool'], ['What happened'], ['Coins', 'n'], ['Value', 'n'], ['Cost of shares', 'n'], ['Gain or loss', 'n'], ['Transaction']],
     r.rows.slice(0, SHOWN).map((x) => [cell(day(x.day)), cell(out(`https://livenet.xrpl.org/accounts/${x.amm}`, x.name, x.amm)), cell(x.kind === 'join' ? 'Joined' : 'Left'),

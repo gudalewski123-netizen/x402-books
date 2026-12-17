@@ -37,7 +37,7 @@ await step('Pool report', async () => {
   const r = await get(`/api/pools?address=${MERCHANT}`), b = await r.json(); say(r.status === 200 && Array.isArray(b.pools), `Reads pools from the live ledger${b.error ? `: ${b.error}` : ''}`);
 });
 await step('UK tax records', async () => {
-  say((await get('/tax')).status === 200, 'Tax page loads');
+  say((await get('/tax')).status === 200, 'Tax page loads'); say((await get('/tax-form.js')).status === 200, 'Tax return figures load');
   const r = await get(`/api/tax?address=${MERCHANT}`), b = await r.json(); say(r.status === 200 && Array.isArray(b.rows), `Reads joins and exits from the live ledger${b.error ? `: ${b.error}` : ''}`);
 });
 await step('Pool scoreboard', async () => {
