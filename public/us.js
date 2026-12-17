@@ -61,11 +61,11 @@ function asking(g, answers, changed, add) {
 
 function forReturn(g, year, at) {
   const t = form8949(g.sales, year), box = boxOf(year), sale = (n) => count(n, 'line'), income = g.income.filter((i) => i.year === year), earned = income.reduce((a, i) => a + (i.usd ?? 0), 0);
-  const row = (name, part, line, p) => [cell(name), cell(part), cell(usd(p.proceeds), 'n'), cell(usd(p.basis), 'n'), cell(signed(p.gain), 'n'), cell(p.count.toLocaleString('en-US'), 'n'), cell(line)];
+  const row = (name, part, line, p) => [cell(name), cell(signed(p.gain), 'n'), cell(usd(p.proceeds), 'n'), cell(usd(p.basis), 'n'), cell(part), cell(line), cell(p.count.toLocaleString('en-US'), 'n')];
   return [el('h3', {}, `For your ${year} tax return`), el('p', { className: 'more' }, 'Form 8949, for sales no broker reported to you. The Excel file lists every line in the form\'s own columns, to attach or copy.'),
     ...(g.open ? [el('p', { className: 'warning' }, `Not finished: ${count(g.open, 'question')} above still ${g.open === 1 ? 'needs' : 'need'} an answer${t.missing ? `, and ${count(t.missing, 'sale')} ${t.missing === 1 ? 'isn\'t' : 'aren\'t'} worked out yet` : ''}.`)]
       : t.missing ? [el('p', { className: 'warning' }, `Not complete: ${count(t.missing, 'sale')} could not be worked out and ${t.missing === 1 ? 'is' : 'are'} missing here. The list of coins below says why.`)] : []),
-    table([['Held'], ['Form 8949'], ['Proceeds', 'n'], ['Cost', 'n'], ['Gain or loss', 'n'], ['Lines', 'n'], ['Schedule D']], [row('A year or less', `Part I, box ${box.short}`, 'Line 3', t.short), row('More than a year', `Part II, box ${box.long}`, 'Line 10', t.long)]),
+    table([['Held'], ['Gain or loss', 'n'], ['Proceeds', 'n'], ['Cost', 'n'], ['Form 8949'], ['Schedule D'], ['Lines', 'n']], [row('A year or less', `Part I, box ${box.short}`, 'Line 3', t.short), row('More than a year', `Part II, box ${box.long}`, 'Line 10', t.long)]),
     el('ul', { className: 'notes' }, ...[
       ...(year === usDay(at).slice(0, 4) ? [[`${year} isn't over, so these figures can still change.`]] : []),
       ...(earned ? [[`${usd(earned)} of income from ${sale(income.length).replace('line', 'arrival')} goes on your return as well, apart from Form 8949.`]] : []),
@@ -153,7 +153,7 @@ function show(first) {
       ['Each sale uses the coins acquired first in that wallet. That is ', out(`${IRS}irb/2024-31_IRB`, 'the rule since 2025'), ' unless your own records named other coins before the sale.'],
       ['Joining or leaving a pool is treated as a swap for the pool\'s shares. The IRS hasn\'t said how pools are taxed, so ask a tax professional about those.'],
       ['Before 2025 many people counted all their wallets together. If you did, what each wallet held on January 1, 2025 may need ', out(`${IRS}pub/irs-drop/rp-24-28.pdf`, 'a different split'), '.'],
-      ['A swap is worth its official RLUSD or USDC at $1 each, or what its XRP was worth at Kraken\'s XRP/USD close for the day. A swap between two other tokens is valued through an XRP pool. XRP prices go back to March 1, 2024.'],
+      ['A swap is worth its official RLUSD or USDC at $1 each, or what its XRP was worth at Kraken\'s XRP/USD close for the day. A swap between two other tokens is valued through an XRP pool. Prices before March 2024 are Bitstamp\'s, and go back to January 1, 2017.'],
       ...(g.small.in + g.small.out ? [[`${count(g.small.in + g.small.out, 'small transfer')} aren't asked about, because each account's came to under $1. They count as bought or sold that day.`]] : []),
       ['Days are New York days. ', `Network fees, ${units(reports.reduce((t, r) => t + r.fees, 0))} XRP in all, are left out.`],
       ['Sales on an exchange aren\'t here. From 2025, US exchanges report those to you on Form 1099-DA.'],

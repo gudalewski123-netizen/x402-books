@@ -1,11 +1,12 @@
 # x402 Books
 
-A pool scoreboard and four free reports for the XRP Ledger. There is no sign-up, and nothing here ever needs a wallet secret.
+A pool scoreboard and five free reports for the XRP Ledger. There is no sign-up, and nothing here ever needs a wallet secret.
 
 **[Pool scoreboard](https://x402-books-production.up.railway.app)** shows which pools beat holding, and what $1,000 became from any
 date. No wallet needed.
 **[Pool earnings](https://x402-books-production.up.railway.app/pools)** shows whether funding a pool beat holding the same coins.
-**[UK swap tax](https://x402-books-production.up.railway.app/swaps)** works out the gain or loss on every token a wallet swapped, with figures for the tax return.
+**[US swap tax](https://x402-books-production.up.railway.app/us)** works out the gain or loss on every token a wallet swapped, laid out like Form 8949.
+**[UK swap tax](https://x402-books-production.up.railway.app/swaps)** does the same in sterling, with figures for the UK tax return.
 **[UK pool tax](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling, with figures for the tax return.
 **[x402 payments](https://x402-books-production.up.railway.app/payments)** turns an address's x402 payments into books.
 
@@ -57,6 +58,19 @@ python3 scripts/check-pools.py rADDRESS https://x402-books-production.up.railway
 ```
 
 The same report as JSON: `GET /api/pools?address=r...`
+
+## US swap tax
+
+For US federal tax, swapping one token for another sells the first, and each sale needs its own line on Form 8949. This reads a wallet's whole
+history and works out every line: when the coins were bought and sold, proceeds, cost, and whether the gain is short-term or long-term. The
+Excel file uses the form's own columns.
+
+Each sale uses the coins acquired first in that wallet, which is the default since 2025. For coins that came from or went somewhere else, the page
+asks what they were. The sums are done in the page, so your answers are never sent anywhere.
+
+[How it is worked out](docs/us-swap-design.md) covers the method, the questions, and where the rules aren't settled, such as pools.
+
+The same movements as JSON: `GET /api/swaps?address=r...&money=usd`.
 
 ## UK swap tax
 
@@ -122,7 +136,7 @@ npm run testnet:buy
   once. Set in `src/server.js`.
 - **Claw Credit** is an estimate based on who first funded a wallet. The funding wallets are listed in
   `src/constants.js` and will go out of date as new ones appear.
-- **XRP prices** are Kraken daily closes, in dollars and pounds, from March 2024.
+- **XRP prices** are Kraken daily closes, in dollars and pounds, from March 2024. Earlier ones are Bitstamp's, in dollars only, from January 2017.
 - **Paid reports** can be collected again for an hour with the same signature. A restart forgets this, but first finishes
   any sale in progress.
 - **One copy only.** Price quotes are kept in memory, so two copies would not recognise each other's.

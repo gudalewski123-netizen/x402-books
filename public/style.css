@@ -94,3 +94,4 @@ input[type=range] { padding: 0; accent-color: var(--strong); background: none; b
 .adding { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; } .button.quiet { background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); cursor: pointer; } .away { position: absolute; width: 1px; height: 1px; opacity: 0; } .button:has(:focus-visible) { outline: 2px solid var(--strong); outline-offset: 2px; }
 .keep { display: flex; gap: 8px; align-items: center; margin-top: 16px; } .keep input { width: 18px; height: 18px; } details.more summary { cursor: pointer; color: var(--strong); }
 .each { grid-column: 1 / -1; } .each:empty { display: none; } .each .ask { padding: 10px 0 10px 20px; border-top: 1px solid var(--rule); } .bought { display: grid; gap: 4px; font-weight: 400; }
+.warning + .scroll { margin-top: 12px; }

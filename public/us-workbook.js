@@ -56,7 +56,7 @@ export const NOTES = [
   'Swapping one coin for another sells the first and buys the second, at what they were worth.',
   'Each sale uses the coins acquired first in that wallet, unless you named others in your own records before the sale (Treasury Regulation 1.1012-1(j)). Coins moved between your wallets keep their cost and date.',
   'Joining or leaving a pool is treated as a swap for the pool\'s shares. The IRS hasn\'t said how pools are taxed, so ask a tax professional.',
-  'A swap is worth its official RLUSD or USDC at $1 each, or what its XRP was worth at Kraken\'s XRP/USD close for the day. A swap between two other tokens is valued through the one with the deeper XRP pool.',
+  'A swap is worth its official RLUSD or USDC at $1 each, or what its XRP was worth at Kraken\'s XRP/USD close for the day. A swap between two other tokens is valued through the one with the deeper XRP pool. Prices before March 2024 are Bitstamp\'s, and go back to January 1, 2017.',
   'Dates are New York dates. "VARIOUS" means the coins sold were acquired on more than one day, all held for the same term.',
   'Coins that arrived or left in amounts under $1 in all, from or to one account, are treated as bought or sold that day. What an issuer keeps of a transfer between your wallets is treated as sold.',
   'Network fees are left out.',
