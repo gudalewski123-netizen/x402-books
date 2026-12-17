@@ -1,12 +1,10 @@
 import { $, account, cell, count, el, table, usd } from './common.js';
 import { chart, ticks } from './charts.js';
 import { worth } from './pool-math.js';
+import { PERIODS, day, lead, percent, whole } from './words.js';
 
-const START = 1000, PERIODS = { 4: ['4 weeks', 'the past 4 weeks'], 13: ['3 months', 'the past 3 months'], 26: ['6 months', 'the past 6 months'], 52: ['1 year', 'the past year'], 104: ['2 years', 'the past 2 years'] };
+const START = 1000;
 const LINES = [['pool', 'In the pool'], ['held', 'Held as both coins'], ['xrp', 'Kept in XRP']];
-const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const percent = (v) => `${v > 0 ? '+' : ''}${(v * 100).toLocaleString('en-US', Math.abs(v) < 10 ? { minimumFractionDigits: 1, maximumFractionDigits: 1 } : { maximumFractionDigits: 0 })}%`.replace('-0.0%', '0.0%');
-const whole = (v) => (v < 10 ? usd(v) : `$${Math.round(v).toLocaleString('en-US')}`);
 const key = (name) => el('span', { className: `key ${name}` });
 const title = (p) => `XRP/${p.name}`;
 let board, history, weeks = 52, order = ['size', -1];
@@ -47,6 +45,7 @@ function machine() {
   $('became').replaceChildren(...LINES.map(([k, name]) => el('div', {}, el('dt', {}, key(k), name), el('dd', {}, usd(end[k])), el('dd', {}, `${percent(end[k] / START - 1)} in dollars`))));
   chart($('lines'), (w, svg) => { const d = drawLines(rows)(w); return { ...d, parts: d.build(svg) }; });
   $('weeks').replaceChildren(table([['Date'], ...LINES.map(([, n]) => [n, 'n'])], [...rows].reverse().map((r) => [cell(day(r.date)), ...LINES.map(([k]) => cell(usd(r[k]), 'n'))])));
+  $('page').href = `pool/${history.amm}`;
   const link = new URL(location.href); link.search = new URLSearchParams({ pool: history.amm, from: rows[0].date }); window.history.replaceState(null, '', link);
 }
 
@@ -138,7 +137,7 @@ async function start() {
   const res = await fetch('api/board'); if (!res.ok) throw new Error('The scoreboard isn\'t ready. Try again in a minute.');
   board = await res.json(); if (!board.periods.some((p) => p.weeks === weeks)) weeks = board.periods.at(-1).weeks;
   const year = board.periods.find((p) => p.weeks === weeks), same = new Map(); for (const p of board.list) same.set(p.name, (same.get(p.name) ?? 0) + 1);
-  $('lead').textContent = `Over ${PERIODS[weeks][1]}, ${year.ahead} of ${year.counted} large XRP pools did. Pick a pool and a date to see what $1,000 became.`;
+  $('lead').textContent = lead(year);
   $('pool').append(...board.list.map((p) => el('option', { value: p.amm }, `${title(p)}${same.get(p.name) > 1 ? ` (issuer ${p.issuer.slice(0, 6)}…${p.issuer.slice(-4)})` : ''}${p.closed ? ', closed' : ''}`)));
   $('notes').replaceChildren(...[
     'Holding means keeping the same two coins that went into the pool, half the money in each, and doing nothing.',
@@ -152,7 +151,9 @@ async function start() {
   $('result').hidden = false; scoreboard(); past();
   const ask = new URLSearchParams(location.search), rlusd = board.list.find((p) => p.name === 'RLUSD') ?? board.list[0];
   $('message').textContent = '';
+  const part = location.hash; // read first, because opening a pool rewrites the address
   await open(ask.get('pool') ?? rlusd.amm, ask.get('from') ?? undefined).catch((e) => { oops(e); return open(rlusd.amm); });
+  if (part === '#before') $('before').scrollIntoView(); // it wasn't drawn when the browser looked for it
 }
 $('machine').addEventListener('submit', (e) => e.preventDefault());
 $('pool').addEventListener('change', () => { $('message').textContent = ''; $('message').classList.remove('error'); open($('pool').value, history.points[Number($('from').value)].date).catch(oops); });

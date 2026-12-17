@@ -11,6 +11,7 @@ import { taxReport } from './tax.js';
 import { savedBoard } from './board.js';
 import { usage } from './usage.js';
 import { serve, publicUrl as hostedAt } from './host.js';
+import { missingPage, poolPage, robots, sitemap } from './pool-page.js';
 import { frontPage } from './share.js';
 import { walletProblems } from './wallet.js';
 import { CLAW_FUNDERS, CLAW_WALLETS, RLUSD_CODE, RLUSD_ISSUER } from './constants.js';
@@ -52,9 +53,15 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
   app.get('/healthz', (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, you: visitor(req) }));
 
   // Only browsers people use, so robots and this project's own checks aren't counted.
-  app.get(['/', '/pools', '/tax', '/payments'], (req, _res, next) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(req.path); next(); });
+  const count = (req, page) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(page); };
+  app.get(['/', '/pools', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
 
   app.get('/', (req, res) => res.type('html').send(frontPage(board, req.query, publicUrl)));
+
+  app.get('/pool', (_req, res) => res.type('html').send(poolPage(board, null, publicUrl)));
+  app.get('/pool/:amm', (req, res) => { const html = poolPage(board, req.params.amm, publicUrl); if (html) count(req, '/pool'); res.status(html ? 200 : 404).type('html').send(html ?? missingPage(publicUrl)); });
+  app.get('/robots.txt', (_req, res) => res.type('text').send(robots(publicUrl)));
+  if (publicUrl) app.get('/sitemap.xml', (_req, res) => res.type('xml').send(sitemap(board, publicUrl)));
 
   // The scoreboard's first address. Links already shared keep their pool and date.
   app.get('/scoreboard', (req, res) => res.redirect(`/${new URL(req.originalUrl, 'http://x').search}`));
@@ -142,6 +149,11 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
 
   app.use(express.static(fileURLToPath(new URL('../public', import.meta.url)), { extensions: ['html'] }));
   app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
+  app.use((e, _req, res, next) => {
+    if (res.headersSent) return next(e);
+    const bad = e.status >= 400 && e.status < 500; if (!bad) console.error('request failed:', e.message);
+    res.status(bad ? e.status : 500).json({ error: bad ? 'That address can\'t be read.' : 'Something went wrong. Try again in a minute.' });
+  });
   return app;
 }
 

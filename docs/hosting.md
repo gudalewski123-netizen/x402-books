@@ -62,6 +62,9 @@ npx @railway/cli config apply
 node scripts/pool-history.mjs
 ```
 
+**Help people find it:** the site lists its pages for search engines at `/sitemap.xml`, with a page for each pool that is or was large. To
+have Google read it sooner, add the site at https://search.google.com/search-console and submit that address.
+
 **See how much it is used:** each line is one day's running total of pages opened, reports made and people who made one. A restart
 starts a new total.
 

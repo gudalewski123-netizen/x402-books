@@ -44,6 +44,9 @@ await step('Pool scoreboard', async () => {
   const old = await get('/scoreboard?pool=x'); say(old.status === 302 && old.headers.get('location') === '/?pool=x', 'The scoreboard\'s old address still works');
   const b = await (await get('/api/board')).json(), year = b.periods.find((p) => p.weeks === 52), hours = (Date.now() - Date.parse(b.at)) / 3600_000; say(year.counted > 50, `Compares ${year.counted} pools over a year, ${year.ahead} of them ahead of holding`);
   say(hours < 13, `Read from the ledger ${hours < 1 ? 'in the last hour' : `${Math.round(hours)} hours ago`}`);
+  const own = await (await get(`/pool/${year.rows[0].amm}`)).text(); say(/<h1>Did the XRP\//.test(own) && /\$1,000 became \$/.test(own), 'A pool has a page of its own');
+  const robots = await (await get('/robots.txt')).text(), map = await get('/sitemap.xml'); say(/^User-agent: \*/.test(robots), 'Search engines are told what to read');
+  if (base.startsWith('https:')) { const listed = [...(await map.text()).matchAll(/<loc>([^<]*)/g)].map((m) => m[1]); say(robots.includes(`${base}/sitemap.xml`) && listed.length > 80 && listed.every((l) => l.startsWith(`${base}/`)), `Lists ${listed.length} pages for search engines`); }
   const p = await (await get(`/api/board/${year.rows[0].amm}`)).json(); say(p.points.length > 50, 'One pool\'s history loads');
   say(b.past?.tests > 100 && b.past.now.length > 50, `Compares past fees on ${b.past?.tests} Mondays`);
   const shared = await (await get(`/?pool=${year.rows[0].amm}&from=${year.from}`)).text(); say(/og:title" content="\$1,000 in the XRP/.test(shared), 'A shared link says what the pool did');

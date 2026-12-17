@@ -71,7 +71,7 @@ export function makeBoard(saved, prices) {
   }
   // Every pool with at least two readings, biggest now first and closed ones last.
   const list = () => pools.map(({ amm, coin, points }, n) => ({ amm, name: coinName(coin), issuer: coin.issuer, closed: !last().states[n], held: last().states[n]?.[0] ?? -1, readings: points.filter(Boolean).length + (now?.states[n] ? 1 : 0) }))
-    .filter((p) => p.readings > 1).sort((a, b) => b.held - a.held).map(({ held, readings, ...p }) => p);
+    .filter((p) => p.readings > 1).sort((a, b) => b.held - a.held).map(({ held, readings, ...p }) => ({ ...p, holds: p.closed ? null : Math.round(held) }));
   const draw = () => { shown = { at: last().at, periods: PERIODS.filter((w) => w < dates.length).map(period), past: past(), list: list() }; };
   draw();
 

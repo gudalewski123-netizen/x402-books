@@ -22,6 +22,9 @@ Pools that collapsed are included. Leaving them out would make pools look better
 It also asks whether past fees say anything about what comes next: on 116 Mondays, the pools with the highest past fees went on to beat
 holding 62% of the time over the next three months, and the lowest 16%.
 
+[Every pool](https://x402-books-production.up.railway.app/pool) has a page of its own, such as
+[XRP/RLUSD](https://x402-books-production.up.railway.app/pool/rhWTXC2m2gGGA9WozUaoMm6kLAVPb1tcS3). They are plain HTML, so they work without scripts and search engines can read them.
+
 [How it is worked out](docs/scoreboard-design.md) covers the method, how the pools were found and what it can't tell.
 
 **Check it yourself.** This works out results picked at random a second way, with other servers, other ledger calls and Coinbase prices:
