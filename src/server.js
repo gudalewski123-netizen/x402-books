@@ -39,6 +39,10 @@ const readWallet = (kind) => ({ address }) => {
   const a = readAddress(address);
   return a.error ? a : { ...a, kind, key: `${kind}|${a.address}` };
 };
+const inMoney = (read, name) => (query) => {
+  const q = read(query), { money = 'gbp' } = query;
+  return q.error ? q : money !== 'gbp' && money !== 'usd' ? { error: 'Money can be gbp or usd.' } : { ...q, money, key: `${money}|${q.key}`, counted: money === 'usd' ? `us-${name}` : name };
+};
 const readWorth = ({ address, hashes }) => {
   const a = readAddress(address), list = typeof hashes === 'string' ? hashes.split(',') : [];
   if (a.error) return a;
@@ -61,7 +65,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
 
   // Only browsers people use, so robots and this project's own checks aren't counted.
   const count = (req, page) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(page); };
-  app.get(['/', '/pools', '/swaps', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
+  app.get(['/', '/pools', '/us', '/swaps', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
 
   app.get('/', (req, res) => res.type('html').send(frontPage(board, req.query, publicUrl)));
 
@@ -89,7 +93,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
   function report(q) {
     const hit = cached(q);
     if (hit) return hit;
-    const promise = q.kind === 'books' ? build(q.address, q.days) : prices().then((p) => (q.kind === 'worth' ? worth(q.address, q.hashes, { prices: p }) : ({ tax, pools, swaps })[q.kind](q.address, { prices: p })));
+    const promise = q.kind === 'books' ? build(q.address, q.days) : prices().then((p) => (q.kind === 'worth' ? worth(q.address, q.hashes, { prices: p, money: q.money }) : ({ tax, pools, swaps })[q.kind](q.address, { prices: p, ...(q.money ? { money: q.money } : {}) })));
     cache.set(q.key, { at: Date.now(), report: promise });
     if (cache.size > 50) cache.delete(cache.keys().next().value);
     running++;
@@ -118,7 +122,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
     : res.set('Retry-After', '15').status(503).json({ error: `Busy with other reports just now. Try again in a few seconds.${note}` }));
   const run = async (req, res, next, note = '') => {
     const { q } = res.locals, again = cached(q);
-    try { res.locals.report = await report(q); if (!again && q.kind !== 'worth' && (res.locals.report.complete !== false || q.kind === 'books')) used.made(q.kind, visitor(req)); } catch (e) { console.error('report failed:', e.message); return res.status(503).json({ error: `Couldn't read the XRP Ledger just now. Try again in a minute.${note}` }); }
+    try { res.locals.report = await report(q); if (!again && q.kind !== 'worth' && (res.locals.report.complete !== false || q.kind === 'books')) used.made(q.counted ?? q.kind, visitor(req)); } catch (e) { console.error('report failed:', e.message); return res.status(503).json({ error: `Couldn't read the XRP Ledger just now. Try again in a minute.${note}` }); }
     next();
   };
   const free = (read, limit = limited) => [query(read), room(maxFree), limit, (req, res, next) => run(req, res, next)];
@@ -126,7 +130,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
 
   app.get('/api/report', ...free(readBooks), (_req, res) => res.json(res.locals.report));
   app.get('/api/pools', ...free(readWallet('pools')), (_req, res) => res.json(res.locals.report));
-  app.get('/api/swaps', ...free(readWallet('swaps'), limiter(freeLimit * 3)), (_req, res) => res.json(res.locals.report));
+  app.get('/api/swaps', ...free(inMoney(readWallet('swaps'), 'swaps'), limiter(freeLimit * 3)), (_req, res) => res.json(res.locals.report));
   app.get('/api/tax', ...free(readWallet('tax')), (_req, res) => res.json(res.locals.report));
   app.get('/api/report.xlsx', ...free(readBooks), (_req, res) => {
     const { address, days } = res.locals.q;
@@ -155,11 +159,11 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
     app.get('/v1/report', (_req, res) => res.status(503).json({ error: 'The paid endpoint is not switched on.' }));
   }
 
-  app.get('/api/worth', ...free(readWorth, limiter(freeLimit * 3)), (_req, res) => res.json(res.locals.report));
+  app.get('/api/worth', ...free(inMoney(readWorth, 'worth'), limiter(freeLimit * 3)), (_req, res) => res.json(res.locals.report));
   // For exchange trades that weren't in pounds. The page reads those files itself, and asks for every day so as not to say which it needs.
   app.get('/api/xrp-prices', async (_req, res) => { const days = (await prices()).pounds(); res.set('Cache-Control', 'public, max-age=600').json({ currency: 'GBP', days }); });
 
-  // The swaps page makes its Excel file itself, so that nothing typed into it is sent anywhere.
+  // The two swap pages make their Excel files themselves, so that nothing typed into them is sent anywhere.
   app.get('/zip.js', (_req, res) => res.type('js').sendFile(fileURLToPath(new URL('../node_modules/fflate/esm/browser.js', import.meta.url)), { dotfiles: 'allow' }));
   app.use(express.static(fileURLToPath(new URL('../public', import.meta.url)), { extensions: ['html'] }));
   app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));

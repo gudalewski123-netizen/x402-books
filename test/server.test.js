@@ -213,3 +213,14 @@ test('prices a few transactions by their hashes, and nothing else', () => withSe
   const H = 'A'.repeat(64), get = (q) => fetch(`${u}/api/worth?address=${ME}&hashes=${q}`); assert.deepEqual(await (await get(`${H},${'B'.repeat(64)}`)).json(), { address: ME, worth: { [H]: [2] } });
   for (const q of ['', 'x', `${H},x`, Array(21).fill(H).join(',')]) assert.equal((await get(q)).status, 400);
 }));
+
+// --- the US swap records
+test('the US page has its own records in dollars, kept apart from the UK ones', async () => {
+  const asked = []; await withServer({ swaps: async (address, o) => { asked.push(o.money); return { ...swapped, ...(o.money === 'usd' ? { money: 'usd' } : {}) }; }, worth: async (address, hashes, o) => ({ address, worth: { [hashes[0]]: [o.money] } }) }, async (u) => {
+    assert.match(await (await fetch(`${u}/us`)).text(), /<title>US tax on XRPL token swaps/);
+    const get = async (q) => (await fetch(`${u}/api/${q}`)).json(), H = 'A'.repeat(64);
+    assert.equal((await get(`swaps?address=${ME}&money=usd`)).money, 'usd'); assert.equal((await get(`swaps?address=${ME}`)).money, undefined); await get(`swaps?address=${ME}&money=usd`); assert.deepEqual(asked, ['usd', 'gbp']);
+    assert.deepEqual((await get(`worth?address=${ME}&hashes=${H}&money=usd`)).worth, { [H]: ['usd'] }); assert.deepEqual((await get(`worth?address=${ME}&hashes=${H}`)).worth, { [H]: ['gbp'] });
+    for (const q of ['money=eur', 'money=usd&money=gbp', 'money=constructor']) assert.equal((await fetch(`${u}/api/swaps?address=${ME}&${q}`)).status, 400, q);
+  });
+});

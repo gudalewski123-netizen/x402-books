@@ -48,6 +48,13 @@ export function unpriced(reports) {
 export function fill(reports, address, hashes, worth) {
   for (const e of reports.find((r) => r.address === address)?.events ?? []) if (hashes.includes(e.hash)) { e.tried = true; e.moves.forEach((m, i) => { m[2] ??= worth[e.hash]?.[i] ?? null; }); }
 }
+/** Prices those arrivals. `ask` asks the server, and `tell` is called before each time. Any that can't be asked about stay without one. */
+export async function priceArrivals(reports, ask, tell = () => {}) {
+  for (const { address, hashes } of unpriced(reports)) for (let i = 0; i < hashes.length && i < 200; i += 20) {
+    const some = hashes.slice(i, i + 20); tell();
+    try { fill(reports, address, some, (await ask({ address, hashes: some.join(',') })).worth); } catch { return; }
+  }
+}
 
 /** One transaction that several of the wallets took part in, as what it did to all of them together. Null when it only moved coins between them. */
 function net(seen, coins) {

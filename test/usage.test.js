@@ -23,3 +23,8 @@ test('the site counts real use: pages people open and new finished reports, not 
   });
   used.write(); const { opened, reports, people } = read(lines[0]); assert.deepEqual([opened, reports, people], [{ '/tax': 1, '/': 1, '/payments': 1 }, { tax: 1 }, 1]); assert.ok(!lines[0].includes(ME));
 });
+test('US and UK swap reports are counted apart', async () => {
+  const lines = [], used = usage((l) => lines.push(l), () => '2026-12-16'), person = { headers: { 'User-Agent': 'Mozilla/5.0 Safari/605' } };
+  await withServer({ used, swaps: async (a) => ({ address: a, complete: true }) }, async (u) => { for (const p of ['us', `api/swaps?address=${ME}`, `api/swaps?address=${ME}&money=usd`]) await fetch(`${u}/${p}`, person); });
+  used.write(); const { opened, reports } = read(lines[0]); assert.deepEqual([opened, reports], [{ '/us': 1 }, { swaps: 1, 'us-swaps': 1 }]);
+});

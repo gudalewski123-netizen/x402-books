@@ -1,13 +1,13 @@
-import { $, CLEARED, account, cell, connect, count, el, flag, gbp, request, secretLike, short, table, trouble, when } from './common.js';
+import { $, CLEARED, account, cell, connect, count, el, flag, gbp, keeper, request, secretLike, short, table, trouble, waiting, when } from './common.js';
 import { gains } from './gains.js';
-import { fill, joinReports, unpriced } from './join.js';
+import { joinReports, priceArrivals } from './join.js';
 import { STATES, toSwapWorkbook } from './swap-workbook.js';
 import { boxes, returnYear } from './tax-form.js';
 import { HMRC, day, formNotes, out, signed, units } from './tax-words.js';
 import { COLUMNS, readTrades } from './trades.js';
 import { zipSync } from './zip.js';
 
-const SHOWN = 100, ASKED = 40, WALLETS = 10, KEPT = 'uk-swaps';
+const SHOWN = 100, ASKED = 40, WALLETS = 10;
 const CHOICES = {
   in: { day: 'Bought that day, or a gift or reward', paid: 'Bought earlier, and I paid…', mine: 'Already mine, so nothing was bought' },
   out: { mine: 'Still mine, in another wallet or exchange', gone: 'Sold, spent or given away that day', got: 'Sold or spent, and I got…' },
@@ -81,13 +81,7 @@ function figures(r, g, year, choose) {
   return parts;
 }
 
-
-const kept = { // in this browser only, and only when asked to
-  all() { try { return JSON.parse(localStorage.getItem(KEPT)) ?? {}; } catch { return {}; } },
-  get(address) { return this.all()[address] ?? null; },
-  set(address, v) { const all = this.all(); if (v) all[address] = v; else delete all[address]; try { localStorage.setItem(KEPT, JSON.stringify(all)); return true; } catch { return false; } },
-};
-const waiting = (r) => (r.complete ? null : `Still reading. This wallet has a long history, and ${r.read.toLocaleString('en-GB')} transactions are done so far.`);
+const kept = keeper('uk-swaps'); // in this browser only, and only when asked to
 
 /** What was read from one exchange file, in words, so that it can be checked against the exchange. */
 function readFrom(f) {
@@ -114,17 +108,9 @@ function show(first) {
       const r = await request('api/swaps', { address }, { waiting, say: tell, live: () => current === me });
       if (!r) return;
       if (!r.events.length) { busy = ''; return tell(`${short(address)} wasn't added. ${r.notes[0] ?? 'It has no history to read, so check the address.'}`, true); }
-      others.push(r); await priceArrivals(() => tell('Looking up what some tokens were worth when they arrived.')); busy = ''; if (current !== me) return;
+      others.push(r); await priceArrivals([first, ...others], (q) => request('api/worth', q), () => tell('Looking up what some tokens were worth when they arrived.')); busy = ''; if (current !== me) return;
       again.splice(0, again.length, ...again.filter((a) => a !== address)); said = `Added ${short(address)}.`; bad = false; store(); render();
     } catch (e) { busy = ''; if (current === me) tell(trouble(e), true); }
-  }
-  /** A token that only arrived in one wallet has no price, until another wallet turns out to have sold it. */
-  async function priceArrivals(tell) {
-    const all = [first, ...others];
-    for (const { address, hashes } of unpriced(all)) for (let i = 0; i < hashes.length && i < 200; i += 20) {
-      const some = hashes.slice(i, i + 20); tell();
-      try { fill(all, address, some, (await request('api/worth', { address, hashes: some.join(',') })).worth); } catch { return; } // they stay without a price, and say so
-    }
   }
   async function addFiles(list) {
     const wrong = [];

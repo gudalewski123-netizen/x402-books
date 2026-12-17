@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isLong, usDay, usGains } from '../public/us-gains.js';
+import { form8949, isLong, usDay, usGains } from '../public/us-gains.js';
 
 const A = 'rWalletA', B = 'rWalletB'; let n = 0;
 const coin = (name) => ({ name, issuer: name === 'XRP' ? null : 'rIssuer', kind: name.endsWith('shares') ? 'shares' : 'coins', ties: true });
@@ -106,3 +106,12 @@ test('an escrow between your own wallets keeps the cost and date', () => {
   assert.deepEqual(plain(r, 'XRP'), [['2026-03-01', '2026-01-01', 100, 300, 200, 100, false]]); assert.equal(r.open, 0);
 });
 test('nothing given to it is changed', () => { const a = [funded(away)], was = JSON.stringify(a); usGains(a, { [from]: { is: 'day' } }); assert.equal(JSON.stringify(a), was); });
+test('adds up the two parts of the form for one year, and counts what is missing', () => {
+  const line = (year, long, proceeds, basis) => ({ year, long, proceeds, basis, gain: basis === null ? null : Math.round((proceeds - basis) * 100) / 100 });
+  assert.deepEqual(form8949([line('2026', false, 10.1, 5.2), line('2026', false, 1, 3), line('2026', true, 100, 40), line('2026', null, 7, null), line('2026', null, null, null), line('2025', true, 9, 9)], '2026'),
+    { short: { count: 2, proceeds: 11.1, basis: 8.2, gain: 2.9 }, long: { count: 1, proceeds: 100, basis: 40, gain: 60 }, missing: 2 });
+});
+test('when two of your wallets read one swap at different prices, dollars beat XRP', () => {
+  const d = { name: 'RLUSD', issuer: 'rIssuer', kind: 'coins', ties: true }, a = report(A, ['XRP'], [['2026-01-01', 'in', [[0, 100, 200]], 'rExchange'], ['2026-01-10', 'out', [[0, -100, 220]], B, 'T']]), b = { ...report(B, ['XRP'], [['2026-01-10', 'in', [[0, 215, 215]], A, 'T']]), coins: [d] };
+  assert.deepEqual(plain(usGains([a, b], { [from]: { is: 'day' } }), 'XRP').map((s) => s.slice(3, 6)), [[215, 200, 15]]);
+});

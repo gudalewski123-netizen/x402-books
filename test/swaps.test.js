@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { makePrices } from '../src/prices.js';
 import { swapReport, worthOf } from '../src/swaps.js';
 import { gains } from '../public/gains.js';
+import { usGains } from '../public/us-gains.js';
 import { ME, BUYER, RLUSD } from './helpers.js';
 import { AMM, CAT, DOG, SHARES, key, walletLedger } from './wallet-ledger.js';
 
@@ -84,3 +85,27 @@ test('an arrival that wasn\'t priced can be priced later, when another wallet tu
   assert.equal((await read(l)).events[1].moves[0][2], null); assert.deepEqual(await worthOf(ME, ['T1', 'T0', 'T9'], { call: l, prices }), { address: ME, worth: { T1: [20], T0: [1600] } });
 });
 test('a server that doesn\'t answer is not taken for a missing price', async () => { await assert.rejects(worthOf(ME, ['T0'], { call: async () => ({ error: 'noNetwork' }), prices }), /did not answer/); });
+
+// --- the same record in dollars, for US tax
+const usd = (l, o) => read(l, { money: 'usd', ...o });
+test('reads the same record in dollars, with the time of each transaction instead of a UK day', async () => {
+  const r = await usd({ events: [fund, buy, sell] }), uk = await read({ events: [fund, buy, sell] });
+  assert.equal(r.money, 'usd'); assert.deepEqual(r.events.map((e) => e.moves.map((m) => m[2])), [[2500], [1000, 1000], [1250, 1250]]);
+  assert.ok(r.events.every((e) => /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(e.at) && Number.isInteger(e.n) && !('day' in e))); assert.deepEqual(r.coins, uk.coins);
+  assert.ok(uk.events.every((e) => !('at' in e) && 'day' in e)); assert.ok(!('money' in uk)); // the UK page's record is as it was
+  assert.deepEqual(usGains([r]).sales.filter((s) => s.name === 'CAT').map((s) => [s.day, s.acquired, s.gain]), [['2025-07-01', '2025-05-02', 250]]);
+});
+test('official RLUSD is a dollar, whatever XRP was worth', async () => {
+  const r = await usd({ events: [{ ...fund, xrp: 10, tokens: [[CAT, 50]] }, { type: 'OfferCreate', date: '2020-05-02', tokens: [[CAT, -50], [RLUSD, 100]] }] }); assert.deepEqual(r.events.find((e) => e.kind === 'swap').moves.map((m) => m[2]), [100, 100]);
+});
+test('a half read dollar record is not carried on in pounds', async () => {
+  const progress = new Map(), call = walletLedger({ events: [fund, buy, sell] }); let n = 0;
+  await usd(call, { progress, maxMs: 1, clock: () => n++ }); const r = await read(call, { progress }); assert.equal(r.complete, true); assert.equal(r.events[0].moves[0][2], 1600);
+});
+test('prices transactions in dollars when asked', async () => {
+  const call = walletLedger({ events: [{ ...fund, tokens: [[CAT, 50]] }], pools: { [key(CAT)]: { xrp: 100, held: 1000 } } }), hash = (await read(call)).events[0].hash;
+  assert.deepEqual((await worthOf(ME, [hash], { call, prices, money: 'usd' })).worth[hash].toSorted((a, b) => a - b), [12.5, 2500]);
+});
+test('in dollars, XRP swapped for official RLUSD is worth the RLUSD, not XRP\'s price at the end of the day', async () => {
+  const l = { events: [fund, { type: 'OfferCreate', date: '2025-05-02', xrp: -100, tokens: [[RLUSD, 240]] }] }; assert.deepEqual((await usd(l)).events[1].moves.map((m) => m[2]), [240, 240]); assert.deepEqual((await read(l)).events[1].moves.map((m) => m[2]), [160, 160]);
+});

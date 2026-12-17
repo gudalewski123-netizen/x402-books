@@ -28,6 +28,14 @@ export const secretLike = (text) => /^(s[A-Za-z0-9]{20,}|([a-z]+\s+){5,}[a-z]+)$
 export const CLEARED = 'That looked like a wallet secret, so it was cleared and not sent. Addresses start with r.';
 export const trouble = (e) => (e instanceof TypeError ? 'Couldn\'t reach the server. Check your connection and try again.' : e.message);
 
+/** Remembers things by wallet, in this browser only, and only when asked to. */
+export const keeper = (name) => ({
+  all() { try { return JSON.parse(localStorage.getItem(name)) ?? {}; } catch { return {}; } },
+  get(address) { return this.all()[address] ?? null; },
+  set(address, v) { const all = this.all(); if (v) all[address] = v; else delete all[address]; try { localStorage.setItem(name, JSON.stringify(all)); return true; } catch { return false; } },
+});
+export const waiting = (r) => (r.complete ? null : `Still reading. This wallet has a long history, and ${r.read.toLocaleString('en-US')} transactions are done so far.`);
+
 /** Asks the server for one report, again while `waiting` has words for it, which `say` shows. Gives null once `live` says nobody wants it. */
 export async function request(path, query, { waiting = () => null, say = () => {}, live = () => true } = {}) {
   for (let go = 1; ; go++) {

@@ -26,7 +26,7 @@ ${picture(site)}${hide ? '<meta name="robots" content="noindex">\n' : site ? `<l
 </head>
 <body>
 <header>
-  <nav aria-label="Reports"><a href="/">Pool scoreboard</a><a href="/pools">Pool earnings</a><a href="/swaps">UK swap tax</a><a href="/tax">UK pool tax</a><a href="/payments">x402 payments</a></nav>
+  <nav aria-label="Reports"><a href="/">Pool scoreboard</a><a href="/pools">Pool earnings</a><a href="/us">US swap tax</a><a href="/swaps">UK swap tax</a><a href="/tax">UK pool tax</a><a href="/payments">x402 payments</a></nav>
   <h1>${safe(heading)}</h1>
   <p>${safe(lead)}</p>
 </header>
@@ -82,5 +82,5 @@ ${[p.closed ? null : `It holds ${Math.round(on.holds).toLocaleString('en-US')} X
 
 export const missingPage = (site) => page({ title: 'Pool not found:', about: 'That pool isn\'t on the scoreboard.', path: '/pool', site, hide: true, heading: 'That pool isn\'t on the scoreboard', lead: 'It covers XRP pools that have been large at some point since April 2024 and have been read more than once.', body: '<p><a href="/pool">Every pool on the scoreboard</a></p>' });
 
-export const sitemap = (board, site) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', '/pool', '/pools', '/swaps', '/tax', '/payments', ...listed(board.table()).map((p) => `/pool/${p.amm}`)].map((p) => `<url><loc>${safe(site + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
+export const sitemap = (board, site) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', '/pool', '/pools', '/us', '/swaps', '/tax', '/payments', ...listed(board.table()).map((p) => `/pool/${p.amm}`)].map((p) => `<url><loc>${safe(site + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 export const robots = (site) => `User-agent: *\nDisallow: /api/\nDisallow: /v1/\n${site ? `Sitemap: ${site}/sitemap.xml\n` : ''}`;

@@ -63,8 +63,8 @@ function split(seen, coins, mine) {
   }
   const up = rest.some((m) => m.units > 0), down = rest.some((m) => m.units < 0), pool = seen.find((x) => x.kind === 'join' || x.kind === 'leave');
   const kind = pool ? pool.kind : up && down ? 'swap' : up ? 'in' : 'out';
-  if (kind === 'swap' && rest.length === 2) { // one side was read as a payment, so the two prices can differ: go by XRP or dollars, then any
-    const rank = (m) => (m.usd === null ? 2 : coins[m.coin].issuer === null || /^(RLUSD|USDC)$/.test(coins[m.coin].name) ? 0 : 1), best = [...rest].sort((a, b) => rank(a) - rank(b))[0].usd; for (const m of rest) m.usd = best;
+  if (kind === 'swap' && rest.length === 2) { // one side was read as a payment, so the two prices can differ: go by dollars, then XRP, then any
+    const rank = (m) => (m.usd === null ? 3 : /^(RLUSD|USDC)$/.test(coins[m.coin].name) ? 0 : coins[m.coin].issuer === null ? 1 : 2), best = [...rest].sort((a, b) => rank(a) - rank(b))[0].usd; for (const m of rest) m.usd = best;
   }
   return { own, rest, kind, who: kind === 'in' || kind === 'out' ? seen.find((x) => x.who && !mine.has(x.who))?.who ?? (kind === 'out' ? KEPT_BACK : 'an unknown account') : null };
 }
@@ -152,4 +152,15 @@ export function usGains(reports, answers = {}) {
     small, income: income.reverse(), open: questions.filter((q) => !q.answered).length, questions: questions.sort((a, b) => (b.usd ?? Infinity) - (a.usd ?? Infinity)),
     coins: coins.map(({ sold, missing, open, unsaid, price, ...c }) => c), sales: lines.reverse(),
   };
+}
+
+/** One year's totals for the two parts of Form 8949. `missing` counts the sales that couldn't be worked out. */
+export function form8949(sales, year) {
+  const none = () => ({ count: 0, proceeds: 0, basis: 0, gain: 0 }), t = { short: none(), long: none(), missing: 0 };
+  for (const s of sales) {
+    if (s.year !== year) continue;
+    if (s.gain === null) { t.missing++; continue; }
+    const p = s.long ? t.long : t.short; p.count++; for (const k of ['proceeds', 'basis', 'gain']) p[k] = penny(p[k] + s[k]);
+  }
+  return t;
 }

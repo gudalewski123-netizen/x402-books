@@ -73,11 +73,11 @@ async function readHeld(address, call) {
   return { ledger, held, issues, sent, first };
 }
 
-/** Puts a sterling value on every move of one event. Throws when a server didn't answer, so that it is tried again. */
-async function value(e, { prices, call, wanted }) {
-  const known = (c) => (isXrp(c) ? 'XRP' : official(c) ?? null), money = (asset, n) => { const v = prices.gbp(asset, Math.abs(n), e.date); return v && cents(Number(v)); };
-  const direct = (m) => { const asset = known(m.coin); return asset ? money(asset, m.units) : undefined; };
-  const throughXrp = async (coins) => { const via = await viaXrp({ coins }, e.ledger, call), one = via && prices.gbp('XRP', 1, e.date); return one ? { i: via.i, each: Number(one) * via.xrp } : null; };
+/** Puts a value, in pounds or dollars, on every move of one event. Throws when a server didn't answer, so that it is tried again. */
+async function value(e, { prices, call, wanted, money }) {
+  const known = (c) => (isXrp(c) ? 'XRP' : official(c) ?? null), valued = (asset, n) => { const v = prices[money](asset, Math.abs(n), e.date); return v && cents(Number(v)); };
+  const direct = (m) => { const asset = known(m.coin); return asset ? valued(asset, m.units) : undefined; };
+  const throughXrp = async (coins) => { const via = await viaXrp({ coins }, e.ledger, call), one = via && prices[money]('XRP', 1, e.date); return one ? { i: via.i, each: Number(one) * via.xrp } : null; };
 
   if (e.kind === 'join' || e.kind === 'leave') {
     const share = e.moves.find((m) => SHARES.test(m.coin.currency)), coins = e.moves.filter((m) => m !== share); let pool = null;
@@ -88,61 +88,61 @@ async function value(e, { prices, call, wanted }) {
       if (twoTokens(pool)) pool.via = await viaXrp(pool, ledger, call);
       break;
     }
-    const each = pool && worthEach(pool, prices, e.date, 'gbp');
+    const each = pool && worthEach(pool, prices, e.date, money);
     if (pool) share.name = pool.coins.map(coinName).join(' / ');
-    for (const m of coins) { const i = pool ? pool.coins.findIndex((c) => keyOf(c) === keyOf(m.coin)) : -1; m.gbp = each && i >= 0 ? cents(Math.abs(m.units) * each[i]) : null; }
-    share.gbp = coins.some((m) => m.gbp === null) ? null : cents(coins.reduce((t, m) => t + m.gbp, 0));
+    for (const m of coins) { const i = pool ? pool.coins.findIndex((c) => keyOf(c) === keyOf(m.coin)) : -1; m.worth = each && i >= 0 ? cents(Math.abs(m.units) * each[i]) : null; }
+    share.worth = coins.some((m) => m.worth === null) ? null : cents(coins.reduce((t, m) => t + m.worth, 0));
     return;
   }
   if (e.moves.length === 2 && e.kind === 'swap') {
-    // Both sides are worth the same: what the XRP was worth, or the dollars, or the token with the deeper XRP pool.
-    const m = e.moves.find((x) => isXrp(x.coin)) ?? e.moves.find((x) => official(x.coin));
+    // Both sides are worth the same: what the XRP was worth, or the dollars (which come first when counting in dollars), or the token with the deeper XRP pool.
+    const xrp = e.moves.find((x) => isXrp(x.coin)), dollars = e.moves.find((x) => official(x.coin)), m = money === 'usd' ? dollars ?? xrp : xrp ?? dollars;
     let worth = m ? direct(m) : null;
     if (!m) { const t = await throughXrp(e.moves.map((x) => x.coin)); worth = t && cents(Math.abs(e.moves[t.i].units) * t.each); }
-    for (const x of e.moves) x.gbp = worth ?? null;
+    for (const x of e.moves) x.worth = worth ?? null;
     return;
   }
   for (const m of e.moves) {
-    m.gbp = direct(m) ?? null;
+    m.worth = direct(m) ?? null;
     if (known(m.coin) || SHARES.test(m.coin.currency) || !wanted.has(keyOf(m.coin))) continue;
-    const t = await throughXrp([m.coin]); m.gbp = t && cents(Math.abs(m.units) * t.each);
+    const t = await throughXrp([m.coin]); m.worth = t && cents(Math.abs(m.units) * t.each);
   }
 }
 
 /**
- * What some of a wallet's transactions were worth in pounds, a list for each in the order of its moves. The report leaves tokens that only
+ * What some of a wallet's transactions were worth, a list for each in the order of its moves. The report leaves tokens that only
  * ever arrived without a price. Someone's other wallet may have sold the same token, and then what it was worth matters.
  */
-export async function worthOf(address, hashes, { call = history, prices }) {
+export async function worthOf(address, hashes, { call = history, prices, money = 'gbp' }) {
   const worth = {};
   await several(hashes, 4, async (hash) => {
     const tx = await call('tx', { transaction: hash, api_version: 2 });
     if (tx.error === 'txnNotFound') return;
     if (tx.error) throw silent(tx);
     const e = readEvent(tx, address); if (!e) return;
-    await value(e, { prices, call, wanted: new Set(e.moves.map((m) => keyOf(m.coin))) }); worth[hash] = e.moves.map((m) => m.gbp);
+    await value(e, { prices, call, wanted: new Set(e.moves.map((m) => keyOf(m.coin))), money }); worth[hash] = e.moves.map((m) => m.worth);
   });
   return { address, worth };
 }
 
 const unfinished = new Map();
 /**
- * Every swap, pool join or exit, arrival and departure of a wallet's coins, oldest first and in sterling. `public/gains.js` turns it into
- * gains. When time runs out it gives `complete: false` and no events, because part of a history would give wrong figures. Asking again
+ * Every swap, pool join or exit, arrival and departure of a wallet's coins, oldest first. In sterling by UK day, which `public/gains.js` turns
+ * into gains, or with `money: 'usd'` in dollars and to the second, for `public/us-gains.js`. When time runs out it gives `complete: false` and no events, because part of a history would give wrong figures. Asking again
  * carries on.
  */
-export async function swapReport(address, { call = history, prices, at = new Date().toISOString(), maxMs = 25_000, maxEntries = 15_000, progress = unfinished, clock = Date.now }) {
-  const started = clock(), late = () => clock() - started >= maxMs;
+export async function swapReport(address, { call = history, prices, at = new Date().toISOString(), maxMs = 25_000, maxEntries = 15_000, progress = unfinished, clock = Date.now, money = 'gbp' }) {
+  const started = clock(), late = () => clock() - started >= maxMs, us = money === 'usd', name = `${money}|${address}`;
   for (const [a, old] of progress) if (Date.now() - old.begun > KEEP_MS) progress.delete(a);
-  let s = progress.get(address);
+  let s = progress.get(name);
   if (!s) {
     const now = await readHeld(address, call);
     s = { begun: Date.now(), at, ...now, parts: [{ min: now.first ?? 1, max: now.ledger }], read: 0, fees: 0, seen: new Set(), events: [] };
-    progress.set(address, s); if (progress.size > 20) progress.delete(progress.keys().next().value);
+    progress.set(name, s); if (progress.size > 20) progress.delete(progress.keys().next().value);
   }
-  const base = { address, network: 'xrpl:0', ledger: s.ledger, at: s.at }, empty = { coins: [], events: [], fees: 0 };
+  const base = { address, network: 'xrpl:0', ledger: s.ledger, at: s.at, ...(us ? { money } : {}) }, empty = { coins: [], events: [], fees: 0 };
   const stop = () => ({ ...base, ...empty, notes: [], complete: false, read: s.read });
-  const finish = (r) => { progress.delete(address); return { ...base, ...empty, ...r, complete: true }; };
+  const finish = (r) => { progress.delete(name); return { ...base, ...empty, ...r, complete: true }; };
   if (s.issues) return finish({ notes: ['This wallet issues tokens of its own, which this page can\'t work out.'] });
   if (s.ledger === null) return finish({ notes: [] });
 
@@ -155,7 +155,7 @@ export async function swapReport(address, { call = history, prices, at = new Dat
   await several(s.events, 6, async (e) => {
     if (e.valued) return;
     if (late()) { unread = true; return; }
-    try { await value(e, { prices, call, wanted }); e.valued = true; } catch { unread = true; }
+    try { await value(e, { prices, call, wanted, money }); e.valued = true; } catch { unread = true; }
   });
   if (unread) return stop();
 
@@ -165,7 +165,7 @@ export async function swapReport(address, { call = history, prices, at = new Dat
     if (!index.has(k)) { index.set(k, coins.length); const shares = SHARES.test(m.coin.currency); coins.push({ name: shares ? 'Pool shares' : coinName(m.coin), issuer: m.coin.issuer ?? null, kind: shares ? 'shares' : 'coins' }); sum.push(0); gross.push(0); }
     const i = index.get(k); if (m.name) coins[i].name = m.name; sum[i] += m.units; gross[i] += Math.abs(m.units); return i;
   };
-  const out = events.map((e) => ({ day: ukDay(e.date), kind: e.kind, who: e.who, hash: e.hash, moves: e.moves.map((m) => [at_(m), m.units, m.gbp]) }));
+  const out = events.map((e) => ({ ...(us ? { at: e.date, n: e.order } : { day: ukDay(e.date) }), kind: e.kind, who: e.who, hash: e.hash, moves: e.moves.map((m) => [at_(m), m.units, m.worth]) }));
   // What came in less what went out has to be what the wallet holds. If it isn't, something moved that this page can't see.
   for (const [k, i] of index) { const want = s.held.get(k) ?? 0, got = sum[i] - (k === 'XRP' ? s.fees : 0); coins[i].ties = Math.abs(got - want) <= gross[i] * DUST + 1e-6 * (k === 'XRP' ? 1 : 0); }
 

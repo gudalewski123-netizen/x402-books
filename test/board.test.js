@@ -109,7 +109,7 @@ test('the scoreboard is the front page, its old address still works with the poo
 });
 test('every page has the same menu, marks itself in it, and links only to pages that exist', async () => {
   await withServer({ board: makeBoard({ dates: weeks(5), pools: [] }, prices) }, async (u) => {
-    const menus = await Promise.all(['', 'pools', 'tax', 'payments'].map(async (p) => [p, (await (await fetch(`${u}/${p}`)).text()).match(/<nav[^>]*>(.*)<\/nav>/)[1]]));
+    const menus = await Promise.all(['', 'pools', 'us', 'swaps', 'tax', 'payments'].map(async (p) => [p, (await (await fetch(`${u}/${p}`)).text()).match(/<nav[^>]*>(.*)<\/nav>/)[1]]));
     for (const [p, menu] of menus) {
       assert.equal(menu.match(/href="([^"]*)" aria-current="page"/)[1], p || './'); assert.equal(menu.replace(' aria-current="page"', ''), menus[0][1].replace(' aria-current="page"', ''));
       for (const [, to] of menu.matchAll(/href="([^"]*)"/g)) assert.equal((await fetch(new URL(to, `${u}/`), { redirect: 'manual' })).status, 200, to);
