@@ -26,6 +26,8 @@ export function makePrices(rows, poundRows = [], old = {}) {
 
 // Daily closes saved from before the live feed's 720 days run out: { day: [dollars, pounds] }.
 const OLD = JSON.parse(readFileSync(new URL('./old-prices.json', import.meta.url)));
+/** Prices from the saved file alone, for figures that have to be ready before the live feed answers. */
+export const savedPrices = makePrices([], [], OLD);
 const feeds = {};
 async function daily(pair, fetchFn) {
   const last = feeds[pair] ?? { at: 0, rows: [] };

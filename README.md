@@ -1,13 +1,32 @@
 # x402 Books
 
-Three free reports for the XRP Ledger. Paste a public address and read the answer. There is no sign-up, and no report ever needs a
-wallet secret.
+A pool scoreboard and three free reports for the XRP Ledger. There is no sign-up, and nothing here ever needs a wallet secret.
 
+**[Pool scoreboard](https://x402-books-production.up.railway.app/scoreboard)** shows which pools beat holding, and what $1,000 became from any
+date. No wallet needed.
 **[Pool earnings](https://x402-books-production.up.railway.app/pools)** shows whether funding a pool beat holding the same coins.
 **[UK tax records](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling.
 **[x402 payments](https://x402-books-production.up.railway.app)** turns an address's x402 payments into books.
 
 ![The pool earnings report, showing fees earned, price moves and the result against holding](docs/pool-earnings.png)
+
+## Pool scoreboard
+
+![The pool scoreboard, showing what $1,000 became in one pool and how every large pool did against holding](docs/pool-scoreboard.png)
+
+Pick a pool and a date to see what $1,000 became in the pool, held as the same two coins, or kept in XRP. Below that, the XRP pools that
+were large when the period began, with the fees it earned, what price moves cost and the result against holding.
+
+Pools that collapsed are included. Leaving them out would make pools look better than they were.
+[How it is worked out](docs/scoreboard-design.md) covers the method, how the pools were found and what it can't tell.
+
+**Check it yourself.** This works out results picked at random a second way, with other servers, other ledger calls and Coinbase prices:
+
+```bash
+python3 scripts/check-scoreboard.py https://x402-books-production.up.railway.app
+```
+
+The same figures as JSON: `GET /api/board`, and `GET /api/board/POOL` for one pool's weekly history.
 
 ## Pool earnings
 

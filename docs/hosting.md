@@ -55,6 +55,13 @@ npx @railway/cli up
 npx @railway/cli config apply
 ```
 
+**The scoreboard** reads every pool again when the app starts and then every six hours. Each start also fills in any Mondays missing from
+`src/pool-history.json`, which takes about a minute a week. Run this every few months, then publish, to keep starts quick:
+
+```bash
+node scripts/pool-history.mjs
+```
+
 **See how much it is used:** each line is one day's running total of pages opened, reports made and people who made one. A restart
 starts a new total.
 

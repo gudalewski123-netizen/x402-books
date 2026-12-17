@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Free reports for the XRP Ledger: pool earnings against holding, UK tax records for pools, and books for x402 payments",
+  "description": "Free reports for the XRP Ledger: a pool scoreboard, pool earnings against holding, UK tax records for pools, and books for x402 payments",
   "license": "MIT",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",

@@ -39,6 +39,12 @@ await step('UK tax records', async () => {
   say((await get('/tax')).status === 200, 'Tax page loads');
   const r = await get(`/api/tax?address=${MERCHANT}`), b = await r.json(); say(r.status === 200 && Array.isArray(b.rows), `Reads joins and exits from the live ledger${b.error ? `: ${b.error}` : ''}`);
 });
+await step('Pool scoreboard', async () => {
+  say((await get('/scoreboard')).status === 200, 'Scoreboard page loads');
+  const b = await (await get('/api/board')).json(), year = b.periods.find((p) => p.weeks === 52), old = (Date.now() - Date.parse(b.at)) / 3600_000; say(year.counted > 50, `Compares ${year.counted} pools over a year, ${year.ahead} of them ahead of holding`);
+  say(old < 13, `Read from the ledger ${old < 1 ? 'in the last hour' : `${Math.round(old)} hours ago`}`);
+  const p = await (await get(`/api/board/${year.rows[0].amm}`)).json(); say(p.points.length > 50, 'One pool\'s history loads');
+});
 await step('Paid report', async () => {
   const r = await get(`/v1/report?${asks}`), b = await r.json();
   if (r.status === 503 && /not switched on/.test(b.error)) return console.log('--    Paid endpoint is off. Set PAY_TO and PAY_NETWORK when you are ready, and look in the logs if you already have.');

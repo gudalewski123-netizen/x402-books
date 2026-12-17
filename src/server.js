@@ -1,13 +1,14 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { isValidClassicAddress } from 'xrpl';
-import { scan as scanLedger, firstFunder } from './ledger.js';
+import { scan as scanLedger, firstFunder, rpc } from './ledger.js';
 import { loadPrices } from './prices.js';
 import { buildReport, buyerCounts } from './report.js';
 import { toTaxWorkbook, toWorkbook } from './workbook.js';
 import { paidRoute } from './paid.js';
 import { poolReport } from './pools.js';
 import { taxReport } from './tax.js';
+import { savedBoard } from './board.js';
 import { usage } from './usage.js';
 import { serve, publicUrl as hostedAt } from './host.js';
 import { walletProblems } from './wallet.js';
@@ -36,7 +37,7 @@ const readWallet = (kind) => ({ address }) => {
   return a.error ? a : { ...a, kind, key: `${kind}|${a.address}` };
 };
 
-export function createApp({ scan = scanLedger, prices = loadPrices, funder = firstFunder, pools = poolReport, tax = taxReport, used = usage(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
+export function createApp({ scan = scanLedger, prices = loadPrices, funder = firstFunder, pools = poolReport, tax = taxReport, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
   const app = express();
   if (trustProxy) app.set('trust proxy', trustProxy);
   app.disable('x-powered-by');
@@ -50,7 +51,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
   app.get('/healthz', (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, you: visitor(req) }));
 
   // Only browsers people use, so robots and this project's own checks aren't counted.
-  app.get(['/', '/pools', '/tax'], (req, _res, next) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(req.path); next(); });
+  app.get(['/', '/pools', '/tax', '/scoreboard'], (req, _res, next) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(req.path); next(); });
 
   const cache = new Map();
   let running = 0;
@@ -116,6 +117,11 @@ export function createApp({ scan = scanLedger, prices = loadPrices, funder = fir
     res.attachment(`uk-pool-records-${r.address.slice(0, 8)}-${r.at.slice(0, 10)}.xlsx`).type(XLSX).send(toTaxWorkbook(r));
   });
 
+  // Worked out ahead of time, so these cost nothing to serve.
+  const ready = (res, body) => (body ? res.set('Cache-Control', 'public, max-age=600').json(body) : res.status(404).json({ error: 'That pool isn\'t on the scoreboard.' }));
+  app.get('/api/board', (_req, res) => ready(res, board.table()));
+  app.get('/api/board/:amm', (req, res) => ready(res, board.pool(req.params.amm)));
+
   if (pay) {
     app.head('/v1/report', (_req, res) => res.status(405).set('Allow', 'GET').end()); // a HEAD reply has no body, so never sell one
     app.get('/v1/report', query(readBooks), ...paidRoute({ pay, description: ABOUT, resource: publicUrl && `${publicUrl}/v1/report`, build: sold, wanted: (res) => `${res.locals.q.address}|${res.locals.q.days}`, limit: limiter(freeLimit * 10) }));
@@ -160,7 +166,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env, port = Number(env.PORT ?? 4020), host = env.HOST ?? '127.0.0.1', publicUrl = hostedAt(env);
   const pay = await safeToSell(payConfig(env));
   const used = usage(); setInterval(used.write, 60 * 60_000).unref();
-  const { stop } = await serve(createApp({ pay, publicUrl, used, trustProxy: Number(env.TRUST_PROXY ?? 0), visitorHeader: env.VISITOR_HEADER }), { port, host });
+  const board = savedBoard();
+  const renew = async () => { const ok = await board.refresh(rpc, loadPrices).then(() => true, (e) => console.error('Scoreboard not updated:', e.message)); setTimeout(renew, (ok ? 6 * 60 : 10) * 60_000).unref(); };
+  const { stop } = await serve(createApp({ pay, publicUrl, used, board, trustProxy: Number(env.TRUST_PROXY ?? 0), visitorHeader: env.VISITOR_HEADER }), { port, host });
   console.log(`x402 Books on ${publicUrl ?? `http://localhost:${port}`} | paid endpoint: ${pay ? `on, ${pay.price} ${pay.issuer ? 'RLUSD, real money' : 'drops of test XRP'}` : 'off'}`);
+  renew();
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, async () => { console.log('Stopping: finishing reports in progress.'); await stop(); used.write(); console.log('Stopped.'); });
 }
