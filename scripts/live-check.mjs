@@ -55,6 +55,10 @@ await step('Ireland swap tax', async () => {
   const { days, source } = await (await get('/api/eur-rates')).json(), n = Object.keys(days ?? {}).length, last = Object.keys(days ?? {}).at(-1) ?? '';
   say(source === 'ECB statistics' && n > 2400 && Date.now() - Date.parse(last) < 10 * 86400e3, `Has ECB euro rates for ${n} days, to ${last}`);
 });
+await step('Spain swap tax', async () => {
+  say((await get('/es')).status === 200, 'Spain swap tax page loads');
+  for (const f of ['es.js', 'es-gains.js', 'es-workbook.js', 'fifo.js']) say((await get(`/${f}`)).status === 200, `${f} loads`);
+});
 await step('US swap tax', async () => {
   say((await get('/us')).status === 200, 'US swap tax page loads');
   for (const f of ['us.js', 'us-gains.js', 'us-workbook.js', 'us-example.json']) say((await get(`/${f}`)).status === 200, `${f} loads`);

@@ -42,7 +42,7 @@ const readWallet = (kind) => ({ address }) => {
 };
 const inMoney = (read, name) => (query) => {
   const q = read(query), { money = 'gbp' } = query;
-  return q.error ? q : money !== 'gbp' && money !== 'usd' ? { error: 'Money can be gbp or usd.' } : { ...q, money, key: `${money}|${q.key}`, counted: money === 'usd' ? `${['ca', 'ie'].includes(query.page) ? query.page : 'us'}-${name}` : name };
+  return q.error ? q : money !== 'gbp' && money !== 'usd' ? { error: 'Money can be gbp or usd.' } : { ...q, money, key: `${money}|${q.key}`, counted: money === 'usd' ? `${['ca', 'ie', 'es'].includes(query.page) ? query.page : 'us'}-${name}` : name };
 };
 const readWorth = ({ address, hashes }) => {
   const a = readAddress(address), list = typeof hashes === 'string' ? hashes.split(',') : [];
@@ -66,7 +66,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadR
 
   // Only browsers people use, so robots and this project's own checks aren't counted.
   const count = (req, page) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(page); };
-  app.get(['/', '/pools', '/us', '/ca', '/ie', '/swaps', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
+  app.get(['/', '/pools', '/us', '/ca', '/ie', '/es', '/swaps', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
 
   app.get('/', (req, res) => res.type('html').send(frontPage(board, req.query, publicUrl)));
 

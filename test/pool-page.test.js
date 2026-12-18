@@ -53,7 +53,7 @@ test('every page of the list links to a page that exists', async () => {
 });
 test('search engines get a list of the pages worth listing', async () => {
   await withServer({ board: board(), publicUrl: SITE }, async (u) => {
-    const map = await get(u, '/sitemap.xml'); assert.match(map.type, /xml/); assert.deepEqual([...map.text.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]), [`${SITE}/`, `${SITE}/pool`, `${SITE}/pools`, `${SITE}/us`, `${SITE}/ca`, `${SITE}/ie`, `${SITE}/swaps`, `${SITE}/tax`, `${SITE}/payments`, `${SITE}/pool/${A}`, `${SITE}/pool/${GONE}`]);
+    const map = await get(u, '/sitemap.xml'); assert.match(map.type, /xml/); assert.deepEqual([...map.text.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]), [`${SITE}/`, `${SITE}/pool`, `${SITE}/pools`, `${SITE}/us`, `${SITE}/ca`, `${SITE}/ie`, `${SITE}/es`, `${SITE}/swaps`, `${SITE}/tax`, `${SITE}/payments`, `${SITE}/pool/${A}`, `${SITE}/pool/${GONE}`]);
     const robots = await get(u, '/robots.txt'); assert.match(robots.type, /text\/plain/); assert.equal(robots.text, `User-agent: *\nDisallow: /api/\nDisallow: /v1/\nSitemap: ${SITE}/sitemap.xml\n`);
   });
   await withServer({ board: board() }, async (u) => { assert.equal((await get(u, '/sitemap.xml')).status, 404); assert.ok(!(await get(u, '/robots.txt')).text.includes('Sitemap')); });

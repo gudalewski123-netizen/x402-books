@@ -8,6 +8,7 @@ date. No wallet needed.
 **[US swap tax](https://x402-books-production.up.railway.app/us)** works out the gain or loss on every token a wallet swapped, laid out like Form 8949.
 **[Canada swap tax](https://x402-books-production.up.railway.app/ca)** does it in Canadian dollars at average cost, with the 30-day superficial loss rule, for Schedule 3.
 **[Ireland swap tax](https://x402-books-production.up.railway.app/ie)** does it in euro, first in first out, with the €1,270 exemption and the tax due by 15 December and 31 January.
+**[Spain swap tax](https://x402-books-production.up.railway.app/es)** does it in euro for the Renta, first in first out, with the savings scale and the lines for the section on virtual currencies.
 **[UK swap tax](https://x402-books-production.up.railway.app/swaps)** does the same in sterling, with figures for the UK tax return.
 **[UK pool tax](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling, with figures for the tax return.
 **[x402 payments](https://x402-books-production.up.railway.app/payments)** turns an address's x402 payments into books.
@@ -108,6 +109,19 @@ Dollar values from the ledger are turned into euro at the ECB's daily reference 
 with a typed list in euro. The page also shows what is still held, at cost and at today's value in euro.
 
 [How it is worked out](docs/ie-swap-design.md) covers the method and where the rules aren't settled.
+
+## Spain swap tax
+
+For the Spanish Renta, selling, swapping or spending a crypto-asset gives a gain or loss in the savings base. A disposal uses the coins of that
+kind acquired first, wherever they are held, as the tax agency's manual says. The page gives the year's gains, losses and net figure, the tax on
+the savings scale of that year as if these were the only savings income, and the loss to carry forward for four years. It groups the year's
+disposals by coin and by what they were given for, the way the return's section on virtual currencies asks for them. A loss on a gift isn't
+counted. Whether the rule that holds a loss when the same asset is bought back within a year (art. 33.5.e) reaches crypto-assets isn't
+settled, so the page gives the figures both ways. The Excel file has the year's sums and the tax as formulas.
+
+The euro rates are the ECB's, as on the Irish page. Days are Madrid days. The Basque Country and Navarre aren't covered.
+
+[How it is worked out](docs/es-swap-design.md) covers the method and where the rules aren't settled.
 
 ## UK swap tax
 
