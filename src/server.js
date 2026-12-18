@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { isValidClassicAddress } from 'xrpl';
 import { scan as scanLedger, firstFunder, rpc } from './ledger.js';
 import { loadPrices } from './prices.js';
-import { cadRates, eurRates, inrRates } from './rates.js';
+import { cadRates, eurRates, inrRates, jpyRates } from './rates.js';
 import { buildReport, buyerCounts } from './report.js';
 import { toTaxWorkbook, toWorkbook } from './workbook.js';
 import { paidRoute } from './paid.js';
@@ -42,7 +42,7 @@ const readWallet = (kind) => ({ address }) => {
 };
 const inMoney = (read, name) => (query) => {
   const q = read(query), { money = 'gbp' } = query;
-  return q.error ? q : money !== 'gbp' && money !== 'usd' ? { error: 'Money can be gbp or usd.' } : { ...q, money, key: `${money}|${q.key}`, counted: money === 'usd' ? `${['ca', 'ie', 'es', 'in', 'de'].includes(query.page) ? query.page : 'us'}-${name}` : name };
+  return q.error ? q : money !== 'gbp' && money !== 'usd' ? { error: 'Money can be gbp or usd.' } : { ...q, money, key: `${money}|${q.key}`, counted: money === 'usd' ? `${['ca', 'ie', 'es', 'in', 'de', 'jp'].includes(query.page) ? query.page : 'us'}-${name}` : name };
 };
 const readWorth = ({ address, hashes }) => {
   const a = readAddress(address), list = typeof hashes === 'string' ? hashes.split(',') : [];
@@ -51,7 +51,7 @@ const readWorth = ({ address, hashes }) => {
   return { ...a, kind: 'worth', hashes: list, key: `worth|${a.address}|${hashes}` };
 };
 
-export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadRates, euros = eurRates, rupees = inrRates, funder = firstFunder, pools = poolReport, tax = taxReport, swaps = swapReport, worth = worthOf, held = heldNow, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
+export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadRates, euros = eurRates, rupees = inrRates, yens = jpyRates, funder = firstFunder, pools = poolReport, tax = taxReport, swaps = swapReport, worth = worthOf, held = heldNow, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
   const app = express();
   if (trustProxy) app.set('trust proxy', trustProxy);
   app.disable('x-powered-by');
@@ -66,7 +66,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadR
 
   // Only browsers people use, so robots and this project's own checks aren't counted.
   const count = (req, page) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(page); };
-  app.get(['/', '/pools', '/us', '/ca', '/ie', '/es', '/in', '/de', '/swaps', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
+  app.get(['/', '/pools', '/us', '/ca', '/ie', '/es', '/in', '/de', '/jp', '/swaps', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
 
   app.get('/', (req, res) => res.type('html').send(frontPage(board, req.query, publicUrl)));
 
@@ -172,6 +172,7 @@ export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadR
   // The Irish page turns dollar values into euro at the ECB's reference rate for each day, kept as the ECB publishes it.
   app.get('/api/eur-rates', async (_req, res) => res.set('Cache-Control', 'public, max-age=3600').json({ currency: 'USD', per: 'EUR', source: 'ECB statistics', days: await euros() }));
   app.get('/api/inr-rates', async (_req, res) => res.set('Cache-Control', 'public, max-age=3600').json({ currency: 'INR', per: 'EUR', source: 'ECB statistics', days: await rupees() }));
+  app.get('/api/jpy-rates', async (_req, res) => res.set('Cache-Control', 'public, max-age=3600').json({ currency: 'JPY', per: 'EUR', source: 'ECB statistics', days: await yens() }));
 
   // The swap pages make their Excel files themselves, so that nothing typed into them is sent anywhere.
   app.get('/zip.js', (_req, res) => res.type('js').sendFile(fileURLToPath(new URL('../node_modules/fflate/esm/browser.js', import.meta.url)), { dotfiles: 'allow' }));

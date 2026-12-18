@@ -43,7 +43,7 @@ function run(wallets, answers, exchanges, skip, dayOf, extra, onSale, small, byW
   const lay = (p, lot) => { const at = p.lots.findIndex((l) => l.day > lot.day); p.lots.splice(at < 0 ? p.lots.length : at, 0, lot); }; // a lot bought earlier than others already held goes before them
   const hold = (place, coin, n, cost, on = day) => {
     const id = ++seq, added = cost === null ? null : cost + (extra.get(id) ?? 0), p = pool(place, coin); p.units += n; if (cost === null) coins[coin].price = true; put(place, coin, units(place, coin) + n);
-    lay(p, { units: n, cost: added, day: on }); buys.push({ id, coin, day: on, units: n });
+    lay(p, { units: n, cost: added, day: on }); buys.push({ id, coin, day: on, units: n, cost: added });
   };
   const short = (place, coin, n) => { const has = units(place, coin); if (n > has + n * 1e-6) coins[coin].missing += n - has; put(place, coin, Math.max(0, has - n)); return Math.min(n, has); };
   const take = (p, n) => { // the coins bought first go first (s. 580): the parts of the lots they come from, oldest first

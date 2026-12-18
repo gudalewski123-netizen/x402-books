@@ -19,8 +19,9 @@ export async function cadRates(fetchFn = fetch, now = Date.now()) {
   return last.days;
 }
 
-// The ECB's euro reference rates, kept as published ("Source: ECB statistics"): US dollars for one euro, which the Irish and Spanish pages turn
-// dollar values into euro with, and rupees for one euro, which with the dollar rate gives the Indian page rupees for a dollar. Each is saved
+// The ECB's euro reference rates, kept as published ("Source: ECB statistics"): US dollars for one euro, which the Irish, Spanish and German
+// pages turn dollar values into euro with, and rupees and yen for one euro, which with the dollar rate give the Indian and Japanese pages
+// rupees and yen for a dollar. Each is saved
 // here from January 2, 2017 and topped up from the ECB's data feed, like the Bank of Canada's.
 function ecb(currency, low, high) {
   const feed = `https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A`;
@@ -40,3 +41,4 @@ function ecb(currency, low, high) {
 }
 export const eurRates = ecb('USD', 0.5, 3);
 export const inrRates = ecb('INR', 40, 200);
+export const jpyRates = ecb('JPY', 50, 400);

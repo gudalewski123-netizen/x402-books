@@ -2,10 +2,10 @@
 // others, which also want withdrawals and deposits. Runs in the page, so the file is never sent anywhere.
 import { ukDay } from './tax-form.js';
 
-export const COLUMNS = 'Date, Type, XRP, Pounds', US_COLUMNS = 'Date, Type, XRP, Dollars', EU_COLUMNS = 'Date, Type, XRP, Euro', IN_COLUMNS = 'Date, Type, XRP, Rupees';
-const moneyColumn = (m) => ({ EUR: 'euro', INR: 'rupees' })[m.cur] ?? 'dollars';
+export const COLUMNS = 'Date, Type, XRP, Pounds', US_COLUMNS = 'Date, Type, XRP, Dollars', EU_COLUMNS = 'Date, Type, XRP, Euro', IN_COLUMNS = 'Date, Type, XRP, Rupees', JP_COLUMNS = 'Date, Type, XRP, Yen';
+const moneyColumn = (m) => ({ EUR: 'euro', INR: 'rupees', JPY: 'yen' })[m.cur] ?? 'dollars';
 const penny = (v) => Math.round(v * 100) / 100, tiny = (v) => Math.round(v * 1e8) / 1e8;
-const number = (s) => { const t = String(s ?? '').replace(/[£$€₹,\s]/g, ''); return t === '' || !Number.isFinite(Number(t)) ? null : Number(t); };
+const number = (s) => { const t = String(s ?? '').replace(/[£$€₹¥￥,\s]/g, ''); return t === '' || !Number.isFinite(Number(t)) ? null : Number(t); };
 
 function cells(text) {
   const t = text.replace(/^﻿/, ''), first = t.slice(0, 4000), mark = [',', ';', '\t'].map((m) => [m, first.split(m).length]).sort((a, b) => b[1] - a[1])[0][0];
@@ -105,7 +105,7 @@ const layouts = (m) => [
 function read(text, mode, start) {
   const all = cells(text), simple = (r) => r.map((c) => c.toLowerCase()), list = layouts(mode).filter((l) => !l.only || l.only === (mode.us ? 'us' : 'uk')); let found = null;
   for (let i = 0; i < Math.min(all.length, 20) && !found; i++) { const names = simple(all[i]), layout = list.find((l) => l.has.every((h) => names.includes(h))); if (layout) found = { layout, names, rows: all.slice(i + 1) }; }
-  if (!found) throw new Error(`That file isn't one this page knows. It reads Kraken's trades or ledger export, Coinbase's transaction history, or a list saved as CSV with the headings ${mode.us ? ({ EUR: EU_COLUMNS, INR: IN_COLUMNS })[mode.cur] ?? US_COLUMNS : COLUMNS}.`);
+  if (!found) throw new Error(`That file isn't one this page knows. It reads Kraken's trades or ledger export, Coinbase's transaction history, or a list saved as CSV with the headings ${mode.us ? ({ EUR: EU_COLUMNS, INR: IN_COLUMNS, JPY: JP_COLUMNS })[mode.cur] ?? US_COLUMNS : COLUMNS}.`);
   const skip = { others: 0, margin: 0, unsure: 0 }, times = new Map();
   const id = (given, row) => { if (given) return `${found.layout.name} ${given}`; const n = (times.get(row) ?? 0) + 1; times.set(row, n); return `${found.layout.name} ${row} #${n}`; }; // the same row twice in one file is two
   start(found.layout.name, id);
@@ -131,8 +131,9 @@ export function readTrades(text, priceOn) {
 /**
  * The US page's reading: every XRP purchase, sale, withdrawal and deposit, in dollars and to the second where the file gives the time.
  * @param priceOn what one XRP was worth in dollars on a UTC day, or null
- * @param cur the money: USD, CAD for the Canada page, EUR for the Irish and Spanish ones, where a typed list has a Euro column, or INR for the
- *   Indian one, where it has a Rupees column. Those three only take days written 2025-05-01 in a typed list
+ * @param cur the money: USD, CAD for the Canada page, EUR for the Irish, Spanish and German ones, where a typed list has a Euro column, INR
+ *   for the Indian one, where it has a Rupees column, or JPY for the Japanese one, where it has a Yen column. All but USD and CAD only take
+ *   days written 2025-05-01 in a typed list
  * @returns { name, rows: [{ id, at, loose, kind: 'buy' | 'sell' | 'out' | 'in', units, usd, fee, feeUsd, to }], atDayPrice, others, margin, unsure }.
  * A purchase's dollars include its fee and a sale's have it taken off. `fee` is XRP an exchange kept from a withdrawal, and `feeUsd` its value.
  */

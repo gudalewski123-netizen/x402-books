@@ -217,6 +217,10 @@ test('the Canada page gets the Bank of Canada\'s rates', () => withServer({ rate
 test('the Indian page gets the ECB\'s rupee rates, as published', () => withServer({ rupees: async () => ({ '2026-12-16': 99.5 }) }, async (u) => {
   const r = await fetch(`${u}/api/inr-rates`); assert.match(r.headers.get('cache-control'), /max-age/); assert.deepEqual(await r.json(), { currency: 'INR', per: 'EUR', source: 'ECB statistics', days: { '2026-12-16': 99.5 } });
 }));
+test('the Japanese page gets the ECB\'s yen rates, as published', () => withServer({ yens: async () => ({ '2026-12-16': 182.5 }) }, async (u) => {
+  const r = await fetch(`${u}/api/jpy-rates`); assert.match(r.headers.get('cache-control'), /max-age/); assert.deepEqual(await r.json(), { currency: 'JPY', per: 'EUR', source: 'ECB statistics', days: { '2026-12-16': 182.5 } });
+  assert.equal((await fetch(`${u}/jp`)).status, 200);
+}));
 test('the Irish page gets the ECB\'s euro rates, as published', () => withServer({ euros: async () => ({ '2026-12-16': 1.0733 }) }, async (u) => {
   const r = await fetch(`${u}/api/eur-rates`); assert.match(r.headers.get('cache-control'), /max-age/); assert.deepEqual(await r.json(), { currency: 'USD', per: 'EUR', source: 'ECB statistics', days: { '2026-12-16': 1.0733 } });
 }));

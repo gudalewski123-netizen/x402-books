@@ -11,6 +11,7 @@ date. No wallet needed.
 **[Spain swap tax](https://x402-books-production.up.railway.app/es)** does it in euro for the Renta, first in first out, with the savings scale and the lines for the section on virtual currencies.
 **[India swap tax](https://x402-books-production.up.railway.app/in)** does it in rupees for the 30% tax on virtual digital assets, first in first out, with a loss counted as nil and every transfer laid out for Schedule VDA.
 **[Germany swap tax](https://x402-books-production.up.railway.app/de)** does it in euro under the one-year rule, first in first out wallet by wallet, with the €1,000 limit, the statement for Anlage SO, and when the coins still held become tax free.
+**[Japan swap tax](https://x402-books-production.up.railway.app/jp)** does it in yen as miscellaneous income, by the total or the moving average as on the tax agency's calculation sheet, with the ¥200,000 rule for filing.
 **[UK swap tax](https://x402-books-production.up.railway.app/swaps)** does the same in sterling, with figures for the UK tax return.
 **[UK pool tax](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling, with figures for the tax return.
 **[x402 payments](https://x402-books-production.up.railway.app/payments)** turns an address's x402 payments into books.
@@ -154,6 +155,19 @@ its own €256 limit.
 The euro rates are the ECB's, as on the Irish page. Days are German days.
 
 [How it is worked out](docs/de-swap-design.md) covers the method and where the rules aren't settled.
+
+## Japan swap tax
+
+Japan taxes the income from selling, spending or swapping a crypto-asset as miscellaneous income (雑所得), at the person's own rate, as the
+National Tax Agency's FAQ on crypto-assets says. Each kind of coin has one average cost wherever it is held: the total average method
+unless the person chose the moving average, and the page does both. It follows the agency's calculation sheet coin by coin, rounding each
+coin's sales down and its costs up to a yen, and the Excel file has that sheet for each year with its sums as formulas. A loss in all counts
+as nil and isn't carried forward. The page says on which side of ¥200,000 the year falls, the limit below which a salaried person needn't
+file, and gives a gift as sold at its value. Staking income is listed apart.
+
+The yen rates come from the ECB, as its dollars for a euro over its yen for a euro. Days are Japanese days.
+
+[How it is worked out](docs/jp-swap-design.md) covers the method, the coming 20% tax and what isn't done.
 
 ## UK swap tax
 

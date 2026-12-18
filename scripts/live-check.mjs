@@ -69,6 +69,12 @@ await step('Germany swap tax', async () => {
   say((await get('/de')).status === 200, 'Germany swap tax page loads');
   for (const f of ['de.js', 'de-gains.js', 'de-workbook.js']) say((await get(`/${f}`)).status === 200, `${f} loads`);
 });
+await step('Japan swap tax', async () => {
+  say((await get('/jp')).status === 200, 'Japan swap tax page loads');
+  for (const f of ['jp.js', 'jp-gains.js', 'jp-workbook.js']) say((await get(`/${f}`)).status === 200, `${f} loads`);
+  const { days, source, currency } = await (await get('/api/jpy-rates')).json(), n = Object.keys(days ?? {}).length, last = Object.keys(days ?? {}).at(-1) ?? '';
+  say(source === 'ECB statistics' && currency === 'JPY' && n > 2400 && Date.now() - Date.parse(last) < 10 * 86400e3, `Has ECB yen rates for ${n} days, to ${last}`);
+});
 await step('US swap tax', async () => {
   say((await get('/us')).status === 200, 'US swap tax page loads');
   for (const f of ['us.js', 'us-gains.js', 'us-workbook.js', 'us-example.json']) say((await get(`/${f}`)).status === 200, `${f} loads`);
