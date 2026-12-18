@@ -15,7 +15,7 @@ export function inEur(reports, rates, dayOf) {
 }
 
 /** One go through everything. */
-function run(wallets, answers, exchanges, skip, dayOf, extra, onSale, small) {
+function run(wallets, answers, exchanges, skip, dayOf, extra, onSale, small, byWallet) {
   const files = exchanges.map((f) => ({ ...f, rows: f.rows.map((r) => ({ ...r })) }));
   const mine = new Set(wallets.map((r) => r.address)), { coins: all, list } = transactions(wallets, mine, dayOf), names = all.map(coinKey);
   const coins = all.map((c) => ({ ...c, sold: 0, missing: 0, open: false, unsaid: false, price: false })), asked = new Map(), few = { in: 0, out: 0 }, AWAY = 'away';
@@ -33,31 +33,41 @@ function run(wallets, answers, exchanges, skip, dayOf, extra, onSale, small) {
     for (const i of q.items) i.now = q.small ? settle(q.dir, { is: q.dir === 'in' ? 'day' : 'gone' }, i, q.units) : answers[q.key]?.is === 'each' ? settle(q.dir, answers[i.key], i, i.units) : settle(q.dir, answers[q.key], i, q.units);
   }
 
-  // The lots of each coin the person holds, oldest first wherever they are, and how much of each coin is in each place.
+  // The lots of each coin the person holds, oldest first wherever they are, or wallet by wallet, and how much of each coin is in each place.
   // Every acquisition and disposal has its place in one sequence, so that a later rule can say which came after which. `extra` adds to the
   // cost of an acquisition, by its place in the sequence.
-  const pools = coins.map(() => ({ units: 0, lots: [] })), here = new Map(), sales = [], income = [], buys = [];
+  const pools = new Map(), here = new Map(), sales = [], income = [], buys = [];
   let day = '', seq = 0;
+  const pool = (place, coin) => { const k = byWallet ? `${place}|${coin}` : coin; if (!pools.has(k)) pools.set(k, { coin, units: 0, lots: [] }); return pools.get(k); };
   const units = (place, coin) => here.get(`${place}|${coin}`) ?? 0, put = (place, coin, n) => here.set(`${place}|${coin}`, n);
-  const hold = (place, coin, n, cost, on = day) => { // a lot bought earlier than others already held goes before them
-    const id = ++seq, added = cost === null ? null : cost + (extra.get(id) ?? 0), p = pools[coin], at = p.lots.findIndex((l) => l.day > on); p.units += n; if (cost === null) coins[coin].price = true; put(place, coin, units(place, coin) + n);
-    p.lots.splice(at < 0 ? p.lots.length : at, 0, { units: n, cost: added, day: on }); buys.push({ id, coin, day: on, units: n });
+  const lay = (p, lot) => { const at = p.lots.findIndex((l) => l.day > lot.day); p.lots.splice(at < 0 ? p.lots.length : at, 0, lot); }; // a lot bought earlier than others already held goes before them
+  const hold = (place, coin, n, cost, on = day) => {
+    const id = ++seq, added = cost === null ? null : cost + (extra.get(id) ?? 0), p = pool(place, coin); p.units += n; if (cost === null) coins[coin].price = true; put(place, coin, units(place, coin) + n);
+    lay(p, { units: n, cost: added, day: on }); buys.push({ id, coin, day: on, units: n });
   };
   const short = (place, coin, n) => { const has = units(place, coin); if (n > has + n * 1e-6) coins[coin].missing += n - has; put(place, coin, Math.max(0, has - n)); return Math.min(n, has); };
-  const release = (place, coin, n) => { // the coins bought first go first (s. 580)
-    short(place, coin, n); const p = pools[coin], days = new Set(); let need = n, cost = 0;
+  const take = (p, n) => { // the coins bought first go first (s. 580): the parts of the lots they come from, oldest first
+    const parts = []; let need = n;
     while (need > 0 && p.lots.length) {
-      const l = p.lots[0], take = Math.min(need, l.units), part = l.cost === null ? null : l.units > 0 ? l.cost * (take / l.units) : 0;
-      cost = cost === null || part === null ? null : cost + part; days.add(l.day); need -= take; l.units -= take; if (l.cost !== null) l.cost -= part;
-      if (nil(l.units, take)) p.lots.shift();
+      const l = p.lots[0], took = Math.min(need, l.units), part = l.cost === null ? null : l.units > 0 ? l.cost * (took / l.units) : 0;
+      parts.push({ day: l.day, units: took, cost: part }); need -= took; l.units -= took; if (l.cost !== null) l.cost -= part;
+      if (nil(l.units, took)) p.lots.shift();
     }
     p.units = Math.max(0, p.units - (n - Math.max(need, 0))); if (nil(p.units, n)) { p.units = 0; p.lots = []; }
-    return { cost, acquired: days.size > 1 ? 'VARIOUS' : [...days][0] ?? null, first: [...days][0] ?? null }; // the lots go oldest first
+    return parts;
   };
-  const move = (coin, n, from, to) => put(to, coin, units(to, coin) + short(from, coin, n)); // between places that are all yours: the pool doesn't change
+  const release = (place, coin, n) => {
+    short(place, coin, n); const parts = take(pool(place, coin), n), days = new Set(parts.map((x) => x.day));
+    const cost = parts.reduce((t, x) => (t === null || x.cost === null ? null : t + x.cost), 0);
+    return { cost, parts, acquired: days.size > 1 ? 'VARIOUS' : [...days][0] ?? null, first: [...days][0] ?? null };
+  };
+  const move = (coin, n, from, to) => { // between places that are all yours: across the whole of a person's coins nothing changes, but wallet by wallet the lots go too
+    put(to, coin, units(to, coin) + short(from, coin, n)); if (!byWallet) return;
+    const there = pool(to, coin); for (const x of take(pool(from, coin), n)) { there.units += x.units; lay(there, x); }
+  };
   const sell = (place, coin, n, proceeds, more) => {
-    const c = coins[coin], { cost, acquired, first } = release(place, coin, n); c.sold += n; if (proceeds === null) c.price = true;
-    sales.push({ n: ++seq, day, year: day.slice(0, 4), coin, name: c.name, issuer: c.issuer, kind: c.kind, wallet: place, units: n, proceeds, cost, acquired, first, ...more }); onSale?.(sales.at(-1));
+    const c = coins[coin], { cost, acquired, first, parts } = release(place, coin, n); c.sold += n; if (proceeds === null) c.price = true;
+    sales.push({ n: ++seq, day, year: day.slice(0, 4), coin, name: c.name, issuer: c.issuer, kind: c.kind, wallet: place, units: n, proceeds, cost, acquired, first, ...(byWallet ? { parts } : {}), ...more }); onSale?.(sales.at(-1));
   };
   const step = (on, work) => { day = on; work(); };
 
@@ -110,7 +120,9 @@ function run(wallets, answers, exchanges, skip, dayOf, extra, onSale, small) {
     });
   }
   while (next < rows.length) fromFile(rows[next++]);
-  return { files, coins, asked, small: few, pools, here, sales, income, early, short: shortFiles, wallets, buys };
+  const lotsOf = (coin) => { const lots = [...pools.values()].filter((p) => p.coin === coin).flatMap((p) => p.lots); return byWallet ? lots.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)) : lots; };
+  const unitsOf = (coin) => [...pools.values()].reduce((t, p) => (p.coin === coin ? t + p.units : t), 0);
+  return { files, coins, asked, small: few, lotsOf, unitsOf, here, sales, income, early, short: shortFiles, wallets, buys };
 }
 
 /**
@@ -122,16 +134,18 @@ function run(wallets, answers, exchanges, skip, dayOf, extra, onSale, small) {
  * @param start called before each run through the record, giving `extra`, euro added to the cost of acquisitions by their place in the
  *   sequence, and `onSale`, told of each disposal as it happens with its cost so far, so that it can add to `extra` for acquisitions to come
  * @param small in the same money: less than this from or to one account, in one coin, isn't asked about
+ * @param byWallet keep each wallet's coins apart, each in the order it got them, with coins sent between the person's wallets taking their lots
+ *   with them, and give each disposal the parts of the lots it took, oldest first, each with its day, units and cost
  * @returns each coin's state, each disposal (newest first, without the country's own fields), income, the questions that matter, and every acquisition
  */
-export function fifo(reports, answers, exchanges, rates, dayOf, start = () => ({ extra: new Map() }), small = SMALL) {
+export function fifo(reports, answers, exchanges, rates, dayOf, start = () => ({ extra: new Map() }), small = SMALL, { byWallet = false } = {}) {
   const wallets = inEur([...new Map(reports.map((r) => [r.address, r])).values()], rates, dayOf), today = dayOf(reports.reduce((t, r) => (r.at > t ? r.at : t), ''));
   let skip = new Set(), g;
-  for (let go = 0; go < 20; go++) { const { extra, onSale } = start(); g = run(wallets, answers, exchanges, skip, dayOf, extra, onSale, small); if (!g.short.size) break; skip = new Set([...skip, ...g.short]); } // those coins were bought before the file begins
-  const { files, coins, asked, small: few, pools, here, sales, income, early, buys } = g;
+  for (let go = 0; go < 20; go++) { const { extra, onSale } = start(); g = run(wallets, answers, exchanges, skip, dayOf, extra, onSale, small, byWallet); if (!g.short.size) break; skip = new Set([...skip, ...g.short]); } // those coins were bought before the file begins
+  const { files, coins, asked, small: few, lotsOf, unitsOf, here, sales, income, early, buys } = g;
   coins.forEach((c, i) => {
     c.status = !c.sold && !c.unsaid ? 'kept' : !c.ties ? 'gap' : c.unsaid || c.open ? 'ask' : c.price ? 'price' : c.missing > c.sold * 1e-6 ? 'short' : 'ok';
-    const lots = pools[i].lots; c.left = pools[i].units; c.leftCost = c.status === 'ok' ? penny(lots.reduce((t, l) => t + l.cost, 0)) : null;
+    const lots = lotsOf(i); c.left = unitsOf(i); c.leftCost = c.status === 'ok' ? penny(lots.reduce((t, l) => t + l.cost, 0)) : null;
     c.held = c.status === 'ok' || (c.status === 'kept' && c.ties && !c.open && !c.price) ? lots.map(({ units, cost, day }) => ({ units, cost, day })) : null; c.inWallets = wallets.reduce((t, r) => t + (here.get(`${r.address}|${i}`) ?? 0), 0);
   });
   const lines = sales.map((s) => {

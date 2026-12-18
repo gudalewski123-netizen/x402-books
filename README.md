@@ -10,6 +10,7 @@ date. No wallet needed.
 **[Ireland swap tax](https://x402-books-production.up.railway.app/ie)** does it in euro, first in first out, with the €1,270 exemption and the tax due by 15 December and 31 January.
 **[Spain swap tax](https://x402-books-production.up.railway.app/es)** does it in euro for the Renta, first in first out, with the savings scale and the lines for the section on virtual currencies.
 **[India swap tax](https://x402-books-production.up.railway.app/in)** does it in rupees for the 30% tax on virtual digital assets, first in first out, with a loss counted as nil and every transfer laid out for Schedule VDA.
+**[Germany swap tax](https://x402-books-production.up.railway.app/de)** does it in euro under the one-year rule, first in first out wallet by wallet, with the €1,000 limit, the statement for Anlage SO, and when the coins still held become tax free.
 **[UK swap tax](https://x402-books-production.up.railway.app/swaps)** does the same in sterling, with figures for the UK tax return.
 **[UK pool tax](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling, with figures for the tax return.
 **[x402 payments](https://x402-books-production.up.railway.app/payments)** turns an address's x402 payments into books.
@@ -138,6 +139,21 @@ Rupees come from the ECB's reference rates: its dollars for a euro over its rupe
 April to March.
 
 [How it is worked out](docs/in-swap-design.md) covers the method and where the rules aren't settled.
+
+## Germany swap tax
+
+Germany taxes a sale or swap of a crypto-asset as a private sale only if the coins were held for a year or less (§ 23 Abs. 1 Satz 1 Nr. 2
+EStG). A swap sells the one coin and buys the other, so the year starts again. A year's gains and losses on coins held for a year or less
+are set against each other, and the total is tax free if it is under €1,000 (€600 up to 2023); otherwise all of it is taxed at the person's
+own rate. As the Federal Ministry of Finance's letter of 6 March 2025 says, each wallet's coins go first in, first out, by themselves, so the
+page keeps each wallet and exchange apart, and coins sent between a person's own wallets take their days of buying with them. A sale that
+takes coins held over a year and coins held for less is split between them. The page gives each year's figures, the separate statement for
+Anlage SO with every taxed sale, and when the coins still held become tax free. A gift isn't a sale. Staking income is listed apart, with
+its own €256 limit.
+
+The euro rates are the ECB's, as on the Irish page. Days are German days.
+
+[How it is worked out](docs/de-swap-design.md) covers the method and where the rules aren't settled.
 
 ## UK swap tax
 
