@@ -58,3 +58,9 @@ test('the Irish page\'s typed list has a Euro column, and says so when it is mis
   assert.deepEqual(r.rows.map((x) => [x.at, x.kind, x.units, x.usd]), [['2025-05-01T17:00:00Z', 'buy', 100, 180], ['2025-06-01T17:00:00Z', 'sell', 40, 90]]);
   assert.throws(() => readUsMoves('Date,Type,XRP,Dollars\n2025-05-01,Buy,100,180', () => null, { cur: 'EUR', iso: true }), /Date, Type, XRP, Euro/);
 });
+
+test('the Indian page\'s typed list has a Rupees column, which may have the rupee sign and Indian grouping, and says so when it is missing', () => {
+  const r = readUsMoves('Date,Type,XRP,Rupees\n2025-05-01,Buy,100,"₹1,80,000"\n2025-06-01,Sell,40,9000', () => null, { cur: 'INR', iso: true });
+  assert.deepEqual(r.rows.map((x) => [x.kind, x.units, x.usd]), [['buy', 100, 180000], ['sell', 40, 9000]]);
+  assert.throws(() => readUsMoves('Date,Type,XRP,Euro\n2025-05-01,Buy,100,180', () => null, { cur: 'INR', iso: true }), /Date, Type, XRP, Rupees/);
+});

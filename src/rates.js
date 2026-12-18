@@ -19,20 +19,24 @@ export async function cadRates(fetchFn = fetch, now = Date.now()) {
   return last.days;
 }
 
-// The ECB's euro reference rate, US dollars for one euro, on each business day since January 2, 2017, kept as published ("Source: ECB statistics").
-// The Irish page turns dollar values into euro with it. Saved here and topped up from the ECB's data feed, like the Bank of Canada's.
-const EUR = 'https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A';
-let euro = { at: 0, days: JSON.parse(readFileSync(new URL('./eur-rates.json', import.meta.url))) };
-
-/** Every day's rate, oldest first. When the feed is down, the saved days and any read earlier are used. */
-export async function eurRates(fetchFn = fetch, now = Date.now()) {
-  if (now - euro.at < 6 * 3600_000) return euro.days;
-  try {
-    const known = Object.keys(euro.days).at(-1), since = new Date(Date.parse(`${known}T00:00:00Z`) - 14 * 86400_000).toISOString().slice(0, 10);
-    const res = await fetchFn(`${EUR}?format=csvdata&startPeriod=${since}`, { signal: AbortSignal.timeout(10_000) }); if (!res.ok) throw new Error(`status ${res.status}`);
-    const [head, ...rows] = (await res.text()).trim().split('\n').map((l) => l.split(',')), d = head.indexOf('TIME_PERIOD'), v = head.indexOf('OBS_VALUE'), fresh = {};
-    for (const r of rows) { const n = Number(r[v]); if (/^\d{4}-\d\d-\d\d$/.test(r[d]) && r[v] !== '' && n > 0.5 && n < 3) fresh[r[d]] = n; }
-    euro = { at: now, days: Object.fromEntries(Object.entries({ ...euro.days, ...fresh }).sort(([a], [b]) => (a < b ? -1 : 1))) };
-  } catch (e) { console.error('ECB euro rates not updated:', e.message); euro = { ...euro, at: now - 5.5 * 3600_000 }; } // try again in half an hour
-  return euro.days;
+// The ECB's euro reference rates, kept as published ("Source: ECB statistics"): US dollars for one euro, which the Irish and Spanish pages turn
+// dollar values into euro with, and rupees for one euro, which with the dollar rate gives the Indian page rupees for a dollar. Each is saved
+// here from January 2, 2017 and topped up from the ECB's data feed, like the Bank of Canada's.
+function ecb(currency, low, high) {
+  const feed = `https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A`;
+  let kept = { at: 0, days: JSON.parse(readFileSync(new URL(`./${currency.toLowerCase() === 'usd' ? 'eur' : currency.toLowerCase()}-rates.json`, import.meta.url))) };
+  /** Every day's rate, oldest first. When the feed is down, the saved days and any read earlier are used. */
+  return async (fetchFn = fetch, now = Date.now()) => {
+    if (now - kept.at < 6 * 3600_000) return kept.days;
+    try {
+      const known = Object.keys(kept.days).at(-1), since = new Date(Date.parse(`${known}T00:00:00Z`) - 14 * 86400_000).toISOString().slice(0, 10);
+      const res = await fetchFn(`${feed}?format=csvdata&startPeriod=${since}`, { signal: AbortSignal.timeout(10_000) }); if (!res.ok) throw new Error(`status ${res.status}`);
+      const [head, ...rows] = (await res.text()).trim().split('\n').map((l) => l.split(',')), d = head.indexOf('TIME_PERIOD'), v = head.indexOf('OBS_VALUE'), fresh = {};
+      for (const r of rows) { const n = Number(r[v]); if (/^\d{4}-\d\d-\d\d$/.test(r[d]) && r[v] !== '' && n > low && n < high) fresh[r[d]] = n; }
+      kept = { at: now, days: Object.fromEntries(Object.entries({ ...kept.days, ...fresh }).sort(([a], [b]) => (a < b ? -1 : 1))) };
+    } catch (e) { console.error(`ECB ${currency} rates not updated:`, e.message); kept = { ...kept, at: now - 5.5 * 3600_000 }; } // try again in half an hour
+    return kept.days;
+  };
 }
+export const eurRates = ecb('USD', 0.5, 3);
+export const inrRates = ecb('INR', 40, 200);

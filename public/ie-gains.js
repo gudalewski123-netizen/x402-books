@@ -21,7 +21,7 @@ export const inEur = (reports, rates) => eur(reports, rates, ieDay);
  */
 export function ieGains(reports, answers = {}, exchanges = [], rates = {}) {
   const { buys, ...g } = fifo(reports, answers, exchanges, rates, ieDay);
-  return { ...g, sales: g.sales.map(({ n, ...s }) => ({ ...s, rate: rateFor(s.day) })) };
+  return { ...g, sales: g.sales.map(({ n, first, ...s }) => ({ ...s, rate: rateFor(s.day) })) };
 }
 
 /**

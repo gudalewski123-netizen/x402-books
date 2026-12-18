@@ -25,7 +25,7 @@ const nextYear = (day) => `${Number(day.slice(0, 4)) + 1}${day.slice(4)}`;
 /** What the coins were given for, as the return asks: another crypto-asset, money, a gift, or something else the person said. */
 const given = (s) => (s.gift ? 'gift' : s.fee ? 'other' : s.place ? 'money' : s.answered ? 'other' : 'crypto');
 /** The disposals, with a loss on coins given away not counted (art. 33.5.c). */
-const lines = (g) => g.sales.map(({ answered, ...s }) => {
+const lines = (g) => g.sales.map(({ answered, first, ...s }) => {
   const lost = s.gift && s.gain !== null && s.gain < 0;
   return { ...s, for: given({ ...s, answered }), gain: lost ? 0 : s.gain, notCounted: lost ? -s.gain : 0 };
 });

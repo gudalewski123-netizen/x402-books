@@ -29,7 +29,7 @@ export function sheet(rows, widths, freeze) {
 }
 
 const NUMERIC = new Set(['Payments', 'Amount', 'US dollars', 'Debit', 'Credit', 'Times joined', 'Times left', 'Pool shares', 'Same day', 'Next 30 days', 'Average', 'Coins entitled to', 'Not worked out']);
-export const head = (...names) => names.map((v) => ({ v, s: NUMERIC.has(v) || /[£$]/.test(v) ? 'headNum' : 'head' }));
+export const head = (...names) => names.map((v) => ({ v, s: NUMERIC.has(v) || /[£$₹]/.test(v) ? 'headNum' : 'head' }));
 
 const COSTS = 'Costs still to enter', VALUES = 'Values still to enter';
 /** The cryptoasset boxes of the UK capital gains form, one column a year, added up from the Disposals sheet so they follow what is typed there. */

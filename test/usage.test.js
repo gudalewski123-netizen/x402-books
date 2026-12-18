@@ -23,8 +23,8 @@ test('the site counts real use: pages people open and new finished reports, not 
   });
   used.write(); const { opened, reports, people } = read(lines[0]); assert.deepEqual([opened, reports, people], [{ '/tax': 1, '/': 1, '/payments': 1 }, { tax: 1 }, 1]); assert.ok(!lines[0].includes(ME));
 });
-test('US, Canada, Irish, Spanish and UK swap reports are counted apart', async () => {
+test('US, Canada, Irish, Spanish, Indian and UK swap reports are counted apart', async () => {
   const lines = [], used = usage((l) => lines.push(l), () => '2026-12-16'), person = { headers: { 'User-Agent': 'Mozilla/5.0 Safari/605' } };
-  await withServer({ used, swaps: async (a) => ({ address: a, complete: true }) }, async (u) => { for (const p of ['us', 'ca', 'ie', 'es', `api/swaps?address=${ME}`, `api/swaps?address=${ME}&money=usd`, `api/swaps?address=${BUYER}&money=usd&page=ca`, `api/swaps?address=${RLUSD.issuer}&money=usd&page=ie`, `api/swaps?address=rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh&money=usd&page=es`]) await fetch(`${u}/${p}`, person); });
-  used.write(); const { opened, reports } = read(lines[0]); assert.deepEqual([opened, reports], [{ '/us': 1, '/ca': 1, '/ie': 1, '/es': 1 }, { swaps: 1, 'us-swaps': 1, 'ca-swaps': 1, 'ie-swaps': 1, 'es-swaps': 1 }]);
+  await withServer({ used, swaps: async (a) => ({ address: a, complete: true }) }, async (u) => { for (const p of ['us', 'ca', 'ie', 'es', 'in', `api/swaps?address=${ME}`, `api/swaps?address=${ME}&money=usd`, `api/swaps?address=${BUYER}&money=usd&page=ca`, `api/swaps?address=${RLUSD.issuer}&money=usd&page=ie`, `api/swaps?address=rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh&money=usd&page=es`, `api/swaps?address=r9vfYkNMKrFhpVh5QMS89mCD3Ddb29AZvH&money=usd&page=in`]) await fetch(`${u}/${p}`, person); });
+  used.write(); const { opened, reports } = read(lines[0]); assert.deepEqual([opened, reports], [{ '/us': 1, '/ca': 1, '/ie': 1, '/es': 1, '/in': 1 }, { swaps: 1, 'us-swaps': 1, 'ca-swaps': 1, 'ie-swaps': 1, 'es-swaps': 1, 'in-swaps': 1 }]);
 });

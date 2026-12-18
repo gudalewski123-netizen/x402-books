@@ -1,5 +1,5 @@
-// First in, first out for every coin a person holds, wherever it is, in euro at the ECB's reference rate for the day. Shared by the Irish and
-// Spanish pages, which differ in whose days these are and in what they do with the disposals. Runs in the page, so which wallets are yours and
+// First in, first out for every coin a person holds, wherever it is, in euro at the ECB's reference rate for the day, or in rupees. Shared by
+// the Irish, Spanish and Indian pages, which differ in whose days these are and in what they do with the disposals. Runs in the page, so which wallets are yours and
 // what you answer are never sent anywhere.
 import { SMALL, coinKey } from './gains.js';
 import { rateOn } from './ca-gains.js';
@@ -9,16 +9,16 @@ const nil = (v, size = 1) => Math.abs(v) <= Math.max(size, 1) * 1e-9;
 /** A function giving the day in a time zone, as 2026-12-17. */
 export const dayIn = (timeZone) => { const clock = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }); return (iso) => clock.format(new Date(iso)); };
 
-/** The wallets' records with every value turned from US dollars into euro. The ECB's rate is US dollars for one euro. */
+/** The wallets' records with every value turned from US dollars into euro, or rupees. The rate is US dollars for one euro, or for one rupee. */
 export function inEur(reports, rates, dayOf) {
   return reports.map((r) => ({ ...r, events: r.events.map((e) => { const rate = rateOn(rates, dayOf(e.at)); return { ...e, moves: e.moves.map(([c, units, usd]) => [c, units, usd === null || rate === null ? null : usd / rate]) }; }) }));
 }
 
 /** One go through everything. */
-function run(wallets, answers, exchanges, skip, dayOf, extra, onSale) {
+function run(wallets, answers, exchanges, skip, dayOf, extra, onSale, small) {
   const files = exchanges.map((f) => ({ ...f, rows: f.rows.map((r) => ({ ...r })) }));
   const mine = new Set(wallets.map((r) => r.address)), { coins: all, list } = transactions(wallets, mine, dayOf), names = all.map(coinKey);
-  const coins = all.map((c) => ({ ...c, sold: 0, missing: 0, open: false, unsaid: false, price: false })), asked = new Map(), small = { in: 0, out: 0 }, AWAY = 'away';
+  const coins = all.map((c) => ({ ...c, sold: 0, missing: 0, open: false, unsaid: false, price: false })), asked = new Map(), few = { in: 0, out: 0 }, AWAY = 'away';
 
   const outside = (t) => (t.kind === 'in' || t.kind === 'out') && !mine.has(t.who) && t.who !== KEPT_BACK, xrp = names.indexOf('XRP');
   pairUp(files, list, xrp, outside, skip);
@@ -29,7 +29,7 @@ function run(wallets, answers, exchanges, skip, dayOf, extra, onSale) {
     q.units += m.item.units; q.usd = plus(q.usd, m.usd); q.times++; q.last = t.day;
   }
   for (const q of asked.values()) {
-    q.small = q.usd !== null && q.usd < SMALL;
+    q.small = q.usd !== null && q.usd < small;
     for (const i of q.items) i.now = q.small ? settle(q.dir, { is: q.dir === 'in' ? 'day' : 'gone' }, i, q.units) : answers[q.key]?.is === 'each' ? settle(q.dir, answers[i.key], i, i.units) : settle(q.dir, answers[q.key], i, q.units);
   }
 
@@ -52,12 +52,12 @@ function run(wallets, answers, exchanges, skip, dayOf, extra, onSale) {
       if (nil(l.units, take)) p.lots.shift();
     }
     p.units = Math.max(0, p.units - (n - Math.max(need, 0))); if (nil(p.units, n)) { p.units = 0; p.lots = []; }
-    return { cost, acquired: days.size > 1 ? 'VARIOUS' : [...days][0] ?? null };
+    return { cost, acquired: days.size > 1 ? 'VARIOUS' : [...days][0] ?? null, first: [...days][0] ?? null }; // the lots go oldest first
   };
   const move = (coin, n, from, to) => put(to, coin, units(to, coin) + short(from, coin, n)); // between places that are all yours: the pool doesn't change
   const sell = (place, coin, n, proceeds, more) => {
-    const c = coins[coin], { cost, acquired } = release(place, coin, n); c.sold += n; if (proceeds === null) c.price = true;
-    sales.push({ n: ++seq, day, year: day.slice(0, 4), coin, name: c.name, issuer: c.issuer, kind: c.kind, wallet: place, units: n, proceeds, cost, acquired, ...more }); onSale?.(sales.at(-1));
+    const c = coins[coin], { cost, acquired, first } = release(place, coin, n); c.sold += n; if (proceeds === null) c.price = true;
+    sales.push({ n: ++seq, day, year: day.slice(0, 4), coin, name: c.name, issuer: c.issuer, kind: c.kind, wallet: place, units: n, proceeds, cost, acquired, first, ...more }); onSale?.(sales.at(-1));
   };
   const step = (on, work) => { day = on; work(); };
 
@@ -110,7 +110,7 @@ function run(wallets, answers, exchanges, skip, dayOf, extra, onSale) {
     });
   }
   while (next < rows.length) fromFile(rows[next++]);
-  return { files, coins, asked, small, pools, here, sales, income, early, short: shortFiles, wallets, buys };
+  return { files, coins, asked, small: few, pools, here, sales, income, early, short: shortFiles, wallets, buys };
 }
 
 /**
@@ -121,13 +121,14 @@ function run(wallets, answers, exchanges, skip, dayOf, extra, onSale) {
  * @param dayOf whose days: the day of a time, as 2026-12-17
  * @param start called before each run through the record, giving `extra`, euro added to the cost of acquisitions by their place in the
  *   sequence, and `onSale`, told of each disposal as it happens with its cost so far, so that it can add to `extra` for acquisitions to come
+ * @param small in the same money: less than this from or to one account, in one coin, isn't asked about
  * @returns each coin's state, each disposal (newest first, without the country's own fields), income, the questions that matter, and every acquisition
  */
-export function fifo(reports, answers, exchanges, rates, dayOf, start = () => ({ extra: new Map() })) {
+export function fifo(reports, answers, exchanges, rates, dayOf, start = () => ({ extra: new Map() }), small = SMALL) {
   const wallets = inEur([...new Map(reports.map((r) => [r.address, r])).values()], rates, dayOf), today = dayOf(reports.reduce((t, r) => (r.at > t ? r.at : t), ''));
   let skip = new Set(), g;
-  for (let go = 0; go < 20; go++) { const { extra, onSale } = start(); g = run(wallets, answers, exchanges, skip, dayOf, extra, onSale); if (!g.short.size) break; skip = new Set([...skip, ...g.short]); } // those coins were bought before the file begins
-  const { files, coins, asked, small, pools, here, sales, income, early, buys } = g;
+  for (let go = 0; go < 20; go++) { const { extra, onSale } = start(); g = run(wallets, answers, exchanges, skip, dayOf, extra, onSale, small); if (!g.short.size) break; skip = new Set([...skip, ...g.short]); } // those coins were bought before the file begins
+  const { files, coins, asked, small: few, pools, here, sales, income, early, buys } = g;
   coins.forEach((c, i) => {
     c.status = !c.sold && !c.unsaid ? 'kept' : !c.ties ? 'gap' : c.unsaid || c.open ? 'ask' : c.price ? 'price' : c.missing > c.sold * 1e-6 ? 'short' : 'ok';
     const lots = pools[i].lots; c.left = pools[i].units; c.leftCost = c.status === 'ok' ? penny(lots.reduce((t, l) => t + l.cost, 0)) : null;
@@ -135,16 +136,16 @@ export function fifo(reports, answers, exchanges, rates, dayOf, start = () => ({
   });
   const lines = sales.map((s) => {
     const proceeds = s.proceeds === null ? null : penny(s.proceeds), cost = s.cost === null ? null : penny(s.cost), ok = coins[s.coin].status === 'ok' && proceeds !== null && cost !== null;
-    return { ...s, proceeds, cost: ok ? cost : null, gain: ok ? penny(proceeds - cost) : null, acquired: ok ? s.acquired : null };
+    return { ...s, proceeds, cost: ok ? cost : null, gain: ok ? penny(proceeds - cost) : null, acquired: ok ? s.acquired : null, first: ok ? s.first : null };
   });
   const questions = [];
   for (const { small: tiny, ...q } of asked.values()) {
-    if (tiny) { small[q.dir] += q.times; continue; }
+    if (tiny) { few[q.dir] += q.times; continue; }
     const c = coins[q.coin]; // what a coin cost only matters once some of it has gone
     if (q.dir === 'out' || c.unsaid || c.sold) questions.push({ ...q, items: q.items.map(({ now, ...i }) => ({ ...i, answered: now !== null })), answered: q.items.every((i) => i.now !== null) });
   }
   return {
-    small, income: income.reverse(), today,
+    small: few, income: income.reverse(), today,
     files: files.map((f, k) => { const n = (kind) => f.rows.filter((r) => r.kind === kind).length, linked = (kind) => f.rows.filter((r) => r.kind === kind && r.link).length;
       return { name: f.name, file: f.file, bought: n('buy'), sold: n('sell'), out: n('out'), traced: linked('out'), in: n('in'), back: linked('in'), early: early[k], rows: f.rows.map(({ link, ...x }) => ({ ...x, wallet: link ? link.m.wallet : null })) }; }),
     open: questions.filter((q) => !q.answered).length, questions: questions.sort((a, b) => (b.usd ?? Infinity) - (a.usd ?? Infinity)),

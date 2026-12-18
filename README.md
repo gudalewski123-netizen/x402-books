@@ -9,6 +9,7 @@ date. No wallet needed.
 **[Canada swap tax](https://x402-books-production.up.railway.app/ca)** does it in Canadian dollars at average cost, with the 30-day superficial loss rule, for Schedule 3.
 **[Ireland swap tax](https://x402-books-production.up.railway.app/ie)** does it in euro, first in first out, with the €1,270 exemption and the tax due by 15 December and 31 January.
 **[Spain swap tax](https://x402-books-production.up.railway.app/es)** does it in euro for the Renta, first in first out, with the savings scale and the lines for the section on virtual currencies.
+**[India swap tax](https://x402-books-production.up.railway.app/in)** does it in rupees for the 30% tax on virtual digital assets, first in first out, with a loss counted as nil and every transfer laid out for Schedule VDA.
 **[UK swap tax](https://x402-books-production.up.railway.app/swaps)** does the same in sterling, with figures for the UK tax return.
 **[UK pool tax](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling, with figures for the tax return.
 **[x402 payments](https://x402-books-production.up.railway.app/payments)** turns an address's x402 payments into books.
@@ -122,6 +123,21 @@ settled, so the page gives the figures both ways. The Excel file has the year's 
 The euro rates are the ECB's, as on the Irish page. Days are Madrid days. The Basque Country and Navarre aren't covered.
 
 [How it is worked out](docs/es-swap-design.md) covers the method and where the rules aren't settled.
+
+## India swap tax
+
+India taxes the income from each transfer of a virtual digital asset at 30%, under section 115BBH of the Income-tax Act, 1961 for transfers
+from April 2022, and section 194(1) (Table: Sl. No. 4) of the Income-tax Act, 2025 from April 2026. Swapping one coin for another is a
+transfer. Only the cost of acquisition comes off, and a loss counts as nil: it can't be set off against any other income, even another
+transfer's gain, or carried forward. The page gives each tax year's income, the 30% tax and the 4% cess, and lays out every transfer the way
+Schedule VDA of the return asks, with its date of acquisition, date of transfer, cost and consideration. The law doesn't say which coins a
+transfer uses, so the ones acquired first go first, wherever they are held. A gift a person makes isn't taxed as a transfer, so gifts are
+listed apart. Surcharge depends on the person's other income, so it isn't worked out.
+
+Rupees come from the ECB's reference rates: its dollars for a euro over its rupees for a euro. Days are Indian days, and tax years run from
+April to March.
+
+[How it is worked out](docs/in-swap-design.md) covers the method and where the rules aren't settled.
 
 ## UK swap tax
 

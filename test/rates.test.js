@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cadRates, eurRates } from '../src/rates.js';
+import { cadRates, eurRates, inrRates } from '../src/rates.js';
 
 const reply = (observations, ok = true) => async () => ({ ok, status: ok ? 200 : 500, json: async () => ({ observations }) });
 test('the Bank of Canada\'s rates are the saved ones topped up from its feed, and only sensible values are taken', async () => {
@@ -18,4 +18,12 @@ test('the ECB\'s euro rates are the saved ones topped up from its feed, as publi
   assert.equal(days['2017-01-02'], 1.0465); assert.equal(days['2030-01-02'], 1.1012); assert.equal(days['2030-01-03'], undefined); assert.equal(days['2030-01-04'], undefined);
   const keys = Object.keys(days); assert.deepEqual(keys, [...keys].sort());
   assert.equal((await eurRates(async () => ({ ok: false, status: 503 }), Date.parse('2031-01-01T00:00:00Z')))['2030-01-02'], 1.1012);
+});
+
+const rupees = (rows) => async (url) => { assert.match(url, /D\.INR\.EUR\.SP00\.A/); return { ok: true, status: 200, text: async () => `KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n${rows.map(([d, v]) => `EXR.D.INR.EUR.SP00.A,D,INR,EUR,SP00,A,${d},${v}`).join('\n')}` }; };
+test('the ECB\'s rupee rates are the saved ones topped up from its feed, as published: rupees for one euro', async () => {
+  const days = await inrRates(rupees([['2030-01-02', '101.5'], ['2030-01-03', ''], ['2030-01-04', '1.1']]), Date.parse('2030-01-05T00:00:00Z'));
+  assert.equal(days['2017-01-02'], 71.308); assert.equal(days['2030-01-02'], 101.5); assert.equal(days['2030-01-03'], undefined); assert.equal(days['2030-01-04'], undefined);
+  const keys = Object.keys(days); assert.deepEqual(keys, [...keys].sort());
+  assert.equal((await inrRates(async () => ({ ok: false, status: 503 }), Date.parse('2031-01-01T00:00:00Z')))['2030-01-02'], 101.5);
 });
