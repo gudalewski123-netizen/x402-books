@@ -75,6 +75,14 @@ await step('Japan swap tax', async () => {
   const { days, source, currency } = await (await get('/api/jpy-rates')).json(), n = Object.keys(days ?? {}).length, last = Object.keys(days ?? {}).at(-1) ?? '';
   say(source === 'ECB statistics' && currency === 'JPY' && n > 2400 && Date.now() - Date.parse(last) < 10 * 86400e3, `Has ECB yen rates for ${n} days, to ${last}`);
 });
+await step('Xaman version', async () => {
+  const r = await get('/xaman'), csp = r.headers.get('content-security-policy') ?? '';
+  say(r.status === 200 && /script-src 'self' https:\/\/xumm\.app/.test(csp), 'Xaman version loads, and may use Xaman\'s script');
+  for (const f of ['xaman.js', 'xaman-core.js', 'xaman-theme.js', 'privacy', 'terms']) say((await get(`/${f}`)).status === 200, `${f} loads`);
+  const { apiKey } = await (await get('/api/xaman')).json();
+  if (!apiKey) console.log('--    Xaman key not set: the Xaman version says it isn\'t set up. Set XAMAN_API_KEY once the Xaman app exists.');
+  else say(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(apiKey), 'Xaman key is set and looks like one');
+});
 await step('US swap tax', async () => {
   say((await get('/us')).status === 200, 'US swap tax page loads');
   for (const f of ['us.js', 'us-gains.js', 'us-workbook.js', 'us-example.json']) say((await get(`/${f}`)).status === 200, `${f} loads`);

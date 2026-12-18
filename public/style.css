@@ -95,3 +95,22 @@ input[type=range] { padding: 0; accent-color: var(--strong); background: none; b
 .keep { display: flex; gap: 8px; align-items: center; margin-top: 16px; } .keep input { width: 18px; height: 18px; } details.more summary { cursor: pointer; color: var(--strong); }
 .each { grid-column: 1 / -1; } .each:empty { display: none; } .each .ask { padding: 10px 0 10px 20px; border-top: 1px solid var(--rule); } .bought { display: grid; gap: 4px; font-weight: 400; }
 .warning + .scroll { margin-top: 12px; }
+
+/* The Xaman version, and the pages any version links to at the foot. */
+footer { max-width: 1080px; margin: 48px auto 0; padding: 16px 16px 40px; border-top: 1px solid var(--rule); color: var(--soft); }
+footer a { color: var(--strong); }
+.pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 12px 0 24px; }
+.choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; padding: 10px 14px; text-align: left; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); border-radius: 8px; font: inherit; cursor: pointer; }
+.choice span { color: var(--soft); }
+.choice[aria-pressed=true] { border-color: var(--strong); box-shadow: inset 0 0 0 1px var(--strong); }
+.note { margin: 16px 0 0; padding: 12px 16px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; }
+.note p { margin: 0 0 12px; }
+/* Inside Xaman its own background shows through and its theme, not the phone's, sets the colours. The wallet is Xaman's, so there is no
+   address box, and answers aren't kept in the browser: Xaman asks apps not to. */
+html.xapp, html.xapp body { background: transparent; }
+:root.xapp-light { color-scheme: light; --paper: #f1f6f1; --sheet: #ffffff; --ink: #14211a; --soft: #52645a; --rule: #c4d8ca; --strong: #1d5a3c; --on-strong: #ffffff; --warn: #9a3412; --warn-bg: #fff3e8; --pool: #257de0; --held: #f47230; --xrp: #00b894; }
+:root.xapp-dark { color-scheme: dark; --paper: #0f1612; --sheet: #161f1a; --ink: #e6eee8; --soft: #9db0a4; --rule: #2d3f35; --strong: #8fd3ae; --on-strong: #0c1510; --warn: #fdba74; --warn-bg: #2b1d12; --pool: #338ced; --held: #e76624; --xrp: #00a888; }
+html.xapp nav, html.xapp #form, html.xapp .keep { display: none; }
+html.xapp header { padding-top: 20px; }
+.prose { max-width: 70ch; }
+.prose a { color: var(--strong); }

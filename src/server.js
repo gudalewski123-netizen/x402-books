@@ -51,7 +51,7 @@ const readWorth = ({ address, hashes }) => {
   return { ...a, kind: 'worth', hashes: list, key: `worth|${a.address}|${hashes}` };
 };
 
-export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadRates, euros = eurRates, rupees = inrRates, yens = jpyRates, funder = firstFunder, pools = poolReport, tax = taxReport, swaps = swapReport, worth = worthOf, held = heldNow, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10 } = {}) {
+export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadRates, euros = eurRates, rupees = inrRates, yens = jpyRates, funder = firstFunder, pools = poolReport, tax = taxReport, swaps = swapReport, worth = worthOf, held = heldNow, used = usage(), board = savedBoard(), pay = null, freeLimit = 20, trustProxy = 0, visitorHeader = null, publicUrl = null, maxFree = 4, maxAll = 10, xamanKey = null } = {}) {
   const app = express();
   if (trustProxy) app.set('trust proxy', trustProxy);
   app.disable('x-powered-by');
@@ -66,7 +66,13 @@ export function createApp({ scan = scanLedger, prices = loadPrices, rates = cadR
 
   // Only browsers people use, so robots and this project's own checks aren't counted.
   const count = (req, page) => { const by = req.get('user-agent') ?? ''; if (/^Mozilla\//.test(by) && !/bot|crawl|spider|preview|headless/i.test(by)) used.opened(page); };
-  app.get(['/', '/pools', '/us', '/ca', '/ie', '/es', '/in', '/de', '/jp', '/swaps', '/tax', '/payments', '/pool'], (req, _res, next) => { count(req, req.path); next(); });
+  app.get(['/', '/pools', '/us', '/ca', '/ie', '/es', '/in', '/de', '/jp', '/swaps', '/tax', '/payments', '/pool', '/xaman'], (req, _res, next) => { count(req, req.path); next(); });
+
+  // The Xaman version runs inside the Xaman wallet, which gives it the wallet's address through Xaman's own script. That page alone may
+  // load the script and talk to Xaman; the key it needs is Xaman's public one, which only works for this site's own Xaman app.
+  const XAMAN = 'https://xumm.app https://xaman.app https://oauth2.xumm.app wss://xumm.app wss://xaman.app';
+  app.get('/xaman', (_req, res, next) => { res.set('Content-Security-Policy', `default-src 'self'; script-src 'self' ${XAMAN}; connect-src 'self' ${XAMAN}; base-uri 'none'; frame-ancestors 'none'`); next(); });
+  app.get('/api/xaman', (_req, res) => res.set('Cache-Control', 'no-store').json({ apiKey: xamanKey }));
 
   app.get('/', (req, res) => res.type('html').send(frontPage(board, req.query, publicUrl)));
 
@@ -215,7 +221,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const used = usage(); setInterval(used.write, 60 * 60_000).unref();
   const board = savedBoard();
   const renew = async () => { const ok = await board.refresh(rpc, loadPrices).then(() => true, (e) => console.error('Scoreboard not updated:', e.message)); setTimeout(renew, (ok ? 6 * 60 : 10) * 60_000).unref(); };
-  const { stop } = await serve(createApp({ pay, publicUrl, used, board, trustProxy: Number(env.TRUST_PROXY ?? 0), visitorHeader: env.VISITOR_HEADER }), { port, host });
+  const { stop } = await serve(createApp({ pay, publicUrl, used, board, trustProxy: Number(env.TRUST_PROXY ?? 0), visitorHeader: env.VISITOR_HEADER, xamanKey: env.XAMAN_API_KEY || null }), { port, host });
   console.log(`x402 Books on ${publicUrl ?? `http://localhost:${port}`} | paid endpoint: ${pay ? `on, ${pay.price} ${pay.issuer ? 'RLUSD, real money' : 'drops of test XRP'}` : 'off'}`);
   renew();
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, async () => { console.log('Stopping: finishing reports in progress.'); await stop(); used.write(); console.log('Stopped.'); });

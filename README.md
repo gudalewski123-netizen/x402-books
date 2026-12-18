@@ -194,6 +194,13 @@ It follows HMRC's published examples, and the tests check it against six of them
 
 The same records as JSON: `GET /api/tax?address=r...`. When `complete` is false, ask again and it carries on.
 
+## In the Xaman wallet
+
+[/xaman](https://x402-books-production.up.railway.app/xaman) is the site as an app inside Xaman, the XRP Ledger wallet. Xaman tells it
+which wallet opened it, so there is no address to copy: the person taps their country and gets the same report as on the site. It needs a
+Xaman developer account and its public key in `XAMAN_API_KEY`; until then it says it isn't set up. [docs/xaman.md](docs/xaman.md) has the
+steps and what is still to try on a phone. Any tax page can also be opened with an address after its `#`, as `/jp#r…`, and starts with it.
+
 ## x402 payments
 
 Every x402 payment to or from an address, with dates, US dollar values, who is paying, an Excel file and draft monthly journal

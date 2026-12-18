@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>x402 Books in Xaman: tax records for XRPL swaps</title>
+<meta name="description" content="The version of x402 Books that runs inside the Xaman wallet: tax records for the tokens a wallet swapped, without copying its address.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="xaman-theme.js"></script>
+</head>
+<body>
+<header>
+  <nav aria-label="Reports"><a href="./">Pool scoreboard</a><a href="us">US swap tax</a><a href="ca">Canada swap tax</a><a href="ie">Ireland swap tax</a><a href="es">Spain swap tax</a><a href="in">India swap tax</a><a href="de">Germany swap tax</a><a href="jp">Japan swap tax</a><a href="swaps">UK swap tax</a><a href="tax">UK pool tax</a></nav>
+  <h1>Tax records for your swaps</h1>
+  <p id="who">Every token your wallet swapped, worked out for your country's tax return.</p>
+</header>
+<main>
+  <section id="outside">
+    <p>This is the version of x402 Books that runs inside the Xaman wallet. Opened from Xaman, it reads your wallet's address for you, so there is nothing to copy.</p>
+    <p>In a browser, use the tax pages above and paste an address.</p>
+  </section>
+  <section id="choose" hidden>
+    <h2>Your country</h2>
+    <div class="pick" id="pick"></div>
+  </section>
+  <form id="form" novalidate>
+    <div class="field grow">
+      <label for="address">XRPL address</label>
+      <input id="address" name="address" readonly autocomplete="off" aria-describedby="help message">
+    </div>
+    <button type="submit" id="go">Get my records</button>
+    <p id="help">Uses public ledger data only. <button type="button" class="link" id="example">Show an example</button></p>
+  </form>
+  <p id="message" role="status" aria-live="polite"></p>
+  <div id="saving" class="note" hidden></div>
+  <div id="result" hidden></div>
+</main>
+<footer>
+  <p>x402 Books is independent of XRPL Labs and Xaman. It is free, it isn't tax advice, and your answers stay on your phone. <a href="privacy">Privacy</a> · <a href="terms">Terms</a> · <a href="https://github.com/gudalewski123-netizen/x402-books">Source code</a></p>
+</footer>
+<script src="xaman.js" type="module"></script>
+</body>
+</html>

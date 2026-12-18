@@ -1,3 +1,4 @@
+import { addressIn } from './xaman-core.js';
 export const $ = (id) => document.getElementById(id);
 // Every value from the ledger goes in as text, never as markup.
 export const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k !== null)); return n; };
@@ -76,5 +77,7 @@ export function connect(ask, show, waiting = () => null) {
     } finally { if (mine === latest) $('go').disabled = false; }
   }
   $('form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+  const given = addressIn(location.hash); // a link to the page with an address after its #, such as the Xaman version's
+  if (given) { $('address').value = given; run(); }
   return run;
 }

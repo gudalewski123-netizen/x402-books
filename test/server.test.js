@@ -244,3 +244,13 @@ test('the US page has its own records in dollars, kept apart from the UK ones', 
     for (const q of ['money=eur', 'money=usd&money=gbp', 'money=constructor']) assert.equal((await fetch(`${u}/api/swaps?address=${ME}&${q}`)).status, 400, q);
   });
 });
+test('the Xaman version gets the public Xaman key, and may load Xaman\'s own script there and nowhere else', () => withServer({ xamanKey: '11111111-2222-4333-8444-555555555555' }, async (u) => {
+  assert.deepEqual(await (await fetch(`${u}/api/xaman`)).json(), { apiKey: '11111111-2222-4333-8444-555555555555' });
+  const x = await fetch(`${u}/xaman`); assert.equal(x.status, 200); const csp = x.headers.get('content-security-policy');
+  assert.match(csp, /script-src 'self' https:\/\/xumm\.app/); assert.match(csp, /connect-src 'self' https:\/\/xumm\.app/); assert.match(csp, /frame-ancestors 'none'/);
+  assert.doesNotMatch((await fetch(`${u}/jp`)).headers.get('content-security-policy'), /xumm/);
+  for (const p of ['/privacy', '/terms']) assert.equal((await fetch(`${u}${p}`)).status, 200, p);
+}));
+test('without a Xaman key the Xaman version says it isn\'t set up, rather than failing', () => withServer({ xamanKey: null }, async (u) => {
+  assert.deepEqual(await (await fetch(`${u}/api/xaman`)).json(), { apiKey: null });
+}));
