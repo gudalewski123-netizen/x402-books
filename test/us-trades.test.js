@@ -53,3 +53,8 @@ test('a Canadian list is in Canadian dollars with dates written 2025-05-01, sinc
   assert.deepEqual(rows(r), [['2025-05-01T17:00:00Z', 'buy', 100, 270, 0, 0], ['2025-05-02T17:00:00Z', 'out', 50, null, 0, 0]]); assert.equal(r.unsure, 1);
   assert.throws(() => readUsMoves('Date,Type,XRP,Pounds\n2025-05-01,buy,10,16', price, { cur: 'CAD', iso: true }), /Date, Type, XRP, Dollars/);
 });
+test('the Irish page\'s typed list has a Euro column, and says so when it is missing', () => {
+  const r = readUsMoves('Date,Type,XRP,Euro\n2025-05-01,Buy,100,180\n2025-06-01,Sell,40,90', () => null, { cur: 'EUR', iso: true });
+  assert.deepEqual(r.rows.map((x) => [x.at, x.kind, x.units, x.usd]), [['2025-05-01T17:00:00Z', 'buy', 100, 180], ['2025-06-01T17:00:00Z', 'sell', 40, 90]]);
+  assert.throws(() => readUsMoves('Date,Type,XRP,Dollars\n2025-05-01,Buy,100,180', () => null, { cur: 'EUR', iso: true }), /Date, Type, XRP, Euro/);
+});

@@ -214,6 +214,9 @@ test('the Canada page gets the Bank of Canada\'s rates', () => withServer({ rate
   const r = await fetch(`${u}/api/cad-rates`); assert.match(r.headers.get('cache-control'), /max-age/); assert.deepEqual(await r.json(), { currency: 'CAD', per: 'USD', source: 'Bank of Canada', days: { '2026-12-16': 1.447 } });
   assert.equal((await fetch(`${u}/ca`)).status, 200);
 }));
+test('the Irish page gets the ECB\'s euro rates, as published', () => withServer({ euros: async () => ({ '2026-12-16': 1.0733 }) }, async (u) => {
+  const r = await fetch(`${u}/api/eur-rates`); assert.match(r.headers.get('cache-control'), /max-age/); assert.deepEqual(await r.json(), { currency: 'USD', per: 'EUR', source: 'ECB statistics', days: { '2026-12-16': 1.0733 } });
+}));
 test('prices a few transactions by their hashes, and nothing else', () => withServer({ worth: async (address, hashes) => ({ address, worth: { [hashes[0]]: [hashes.length] } }) }, async (u) => {
   const H = 'A'.repeat(64), get = (q) => fetch(`${u}/api/worth?address=${ME}&hashes=${q}`); assert.deepEqual(await (await get(`${H},${'B'.repeat(64)}`)).json(), { address: ME, worth: { [H]: [2] } });
   for (const q of ['', 'x', `${H},x`, Array(21).fill(H).join(',')]) assert.equal((await get(q)).status, 400);

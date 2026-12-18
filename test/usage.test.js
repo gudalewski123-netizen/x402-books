@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { usage } from '../src/usage.js';
-import { withServer, ME, BUYER } from './helpers.js';
+import { withServer, ME, BUYER, RLUSD } from './helpers.js';
 
 const read = (line) => { const [, day, json] = line.match(/^usage (\S+) (.*)$/); return { day, ...JSON.parse(json) }; };
 test('counts pages, reports and people, and never writes down who they were', () => {
@@ -23,8 +23,8 @@ test('the site counts real use: pages people open and new finished reports, not 
   });
   used.write(); const { opened, reports, people } = read(lines[0]); assert.deepEqual([opened, reports, people], [{ '/tax': 1, '/': 1, '/payments': 1 }, { tax: 1 }, 1]); assert.ok(!lines[0].includes(ME));
 });
-test('US, Canada and UK swap reports are counted apart', async () => {
+test('US, Canada, Irish and UK swap reports are counted apart', async () => {
   const lines = [], used = usage((l) => lines.push(l), () => '2026-12-16'), person = { headers: { 'User-Agent': 'Mozilla/5.0 Safari/605' } };
-  await withServer({ used, swaps: async (a) => ({ address: a, complete: true }) }, async (u) => { for (const p of ['us', 'ca', `api/swaps?address=${ME}`, `api/swaps?address=${ME}&money=usd`, `api/swaps?address=${BUYER}&money=usd&page=ca`]) await fetch(`${u}/${p}`, person); });
-  used.write(); const { opened, reports } = read(lines[0]); assert.deepEqual([opened, reports], [{ '/us': 1, '/ca': 1 }, { swaps: 1, 'us-swaps': 1, 'ca-swaps': 1 }]);
+  await withServer({ used, swaps: async (a) => ({ address: a, complete: true }) }, async (u) => { for (const p of ['us', 'ca', 'ie', `api/swaps?address=${ME}`, `api/swaps?address=${ME}&money=usd`, `api/swaps?address=${BUYER}&money=usd&page=ca`, `api/swaps?address=${RLUSD.issuer}&money=usd&page=ie`]) await fetch(`${u}/${p}`, person); });
+  used.write(); const { opened, reports } = read(lines[0]); assert.deepEqual([opened, reports], [{ '/us': 1, '/ca': 1, '/ie': 1 }, { swaps: 1, 'us-swaps': 1, 'ca-swaps': 1, 'ie-swaps': 1 }]);
 });

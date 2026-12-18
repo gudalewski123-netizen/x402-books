@@ -49,6 +49,12 @@ await step('Canada swap tax', async () => {
   const h = await get(`/api/held?address=${MERCHANT}`), held = await h.json(); say(h.status === 200 && Array.isArray(held.coins) && held.coins.some((c) => c.name === 'XRP' && c.usd > 0), `Values what a wallet holds today${held.error ? `: ${held.error}` : ''}`);
   say(source === 'Bank of Canada' && n > 2400 && Date.now() - Date.parse(last) < 10 * 86400e3, `Has Bank of Canada rates for ${n} days, to ${last}`);
 });
+await step('Ireland swap tax', async () => {
+  say((await get('/ie')).status === 200, 'Ireland swap tax page loads');
+  for (const f of ['ie.js', 'ie-gains.js', 'ie-workbook.js']) say((await get(`/${f}`)).status === 200, `${f} loads`);
+  const { days, source } = await (await get('/api/eur-rates')).json(), n = Object.keys(days ?? {}).length, last = Object.keys(days ?? {}).at(-1) ?? '';
+  say(source === 'ECB statistics' && n > 2400 && Date.now() - Date.parse(last) < 10 * 86400e3, `Has ECB euro rates for ${n} days, to ${last}`);
+});
 await step('US swap tax', async () => {
   say((await get('/us')).status === 200, 'US swap tax page loads');
   for (const f of ['us.js', 'us-gains.js', 'us-workbook.js', 'us-example.json']) say((await get(`/${f}`)).status === 200, `${f} loads`);

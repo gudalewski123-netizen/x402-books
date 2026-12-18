@@ -2,7 +2,8 @@
 // ones, which also want withdrawals and deposits. Runs in the page, so the file is never sent anywhere.
 import { ukDay } from './tax-form.js';
 
-export const COLUMNS = 'Date, Type, XRP, Pounds', US_COLUMNS = 'Date, Type, XRP, Dollars';
+export const COLUMNS = 'Date, Type, XRP, Pounds', US_COLUMNS = 'Date, Type, XRP, Dollars', EU_COLUMNS = 'Date, Type, XRP, Euro';
+const moneyColumn = (m) => (m.cur === 'EUR' ? 'euro' : 'dollars');
 const penny = (v) => Math.round(v * 100) / 100, tiny = (v) => Math.round(v * 1e8) / 1e8;
 const number = (s) => { const t = String(s ?? '').replace(/[£$€,\s]/g, ''); return t === '' || !Number.isFinite(Number(t)) ? null : Number(t); };
 
@@ -91,10 +92,10 @@ const layouts = (m) => [
       if (!sign || !day || !(n > 0) || !(paid >= 0) || paid === null || fee < 0) skip.unsure++; else add(null, day, sign * n, sign > 0 ? paid + fee : paid, sign > 0 ? 0 : fee, Object.values(r).join('|'));
     }
   } },
-  { name: 'Your list', only: 'us', has: ['date', 'type', 'xrp', 'dollars'], read(rows, add, skip) {
+  { name: 'Your list', only: 'us', has: ['date', 'type', 'xrp', moneyColumn(m)], read(rows, add, skip) {
     for (const r of rows) {
       const type = r.type.toLowerCase(), sign = /^(buy|bought)$/.test(type) ? 1 : /^(sell|sold)$/.test(type) ? -1 : 0, moved = /^(withdrawal|withdraw|withdrawn|sent|send)$/.test(type) ? 'out' : /^(deposit|deposited|received|receive)$/.test(type) ? 'in' : null;
-      const when = m.when(r.date, false), n = number(r.xrp), paid = number(r.dollars), fee = number(r.fee) ?? 0, row = Object.values(r).join('|');
+      const when = m.when(r.date, false), n = number(r.xrp), paid = number(r[moneyColumn(m)]), fee = number(r.fee) ?? 0, row = Object.values(r).join('|');
       if (!when || !(n > 0) || fee < 0 || (!moved && (!sign || paid === null || !(paid >= 0)))) skip.unsure++;
       else if (moved) m.moved(moved, null, when, n, fee, ADDRESS.exec(r.to ?? '')?.[1], row); else add(null, when, sign * n, sign > 0 ? paid + fee : paid, sign > 0 ? 0 : fee, row);
     }
@@ -104,7 +105,7 @@ const layouts = (m) => [
 function read(text, mode, start) {
   const all = cells(text), simple = (r) => r.map((c) => c.toLowerCase()), list = layouts(mode).filter((l) => !l.only || l.only === (mode.us ? 'us' : 'uk')); let found = null;
   for (let i = 0; i < Math.min(all.length, 20) && !found; i++) { const names = simple(all[i]), layout = list.find((l) => l.has.every((h) => names.includes(h))); if (layout) found = { layout, names, rows: all.slice(i + 1) }; }
-  if (!found) throw new Error(`That file isn't one this page knows. It reads Kraken's trades or ledger export, Coinbase's transaction history, or a list saved as CSV with the headings ${mode.us ? US_COLUMNS : COLUMNS}.`);
+  if (!found) throw new Error(`That file isn't one this page knows. It reads Kraken's trades or ledger export, Coinbase's transaction history, or a list saved as CSV with the headings ${mode.us ? (mode.cur === 'EUR' ? EU_COLUMNS : US_COLUMNS) : COLUMNS}.`);
   const skip = { others: 0, margin: 0, unsure: 0 }, times = new Map();
   const id = (given, row) => { if (given) return `${found.layout.name} ${given}`; const n = (times.get(row) ?? 0) + 1; times.set(row, n); return `${found.layout.name} ${row} #${n}`; }; // the same row twice in one file is two
   start(found.layout.name, id);
@@ -130,7 +131,7 @@ export function readTrades(text, priceOn) {
 /**
  * The US page's reading: every XRP purchase, sale, withdrawal and deposit, in dollars and to the second where the file gives the time.
  * @param priceOn what one XRP was worth in dollars on a UTC day, or null
- * @param cur the dollars: USD, or CAD for the Canada page, which also only takes days written 2025-05-01 in a typed list
+ * @param cur the money: USD, CAD for the Canada page or EUR for the Irish one, where a typed list has a Euro column. Those two only take days written 2025-05-01 in a typed list
  * @returns { name, rows: [{ id, at, loose, kind: 'buy' | 'sell' | 'out' | 'in', units, usd, fee, feeUsd, to }], atDayPrice, others, margin, unsure }.
  * A purchase's dollars include its fee and a sale's have it taken off. `fee` is XRP an exchange kept from a withdrawal, and `feeUsd` its value.
  */

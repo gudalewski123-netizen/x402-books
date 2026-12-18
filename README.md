@@ -7,6 +7,7 @@ date. No wallet needed.
 **[Pool earnings](https://x402-books-production.up.railway.app/pools)** shows whether funding a pool beat holding the same coins.
 **[US swap tax](https://x402-books-production.up.railway.app/us)** works out the gain or loss on every token a wallet swapped, laid out like Form 8949.
 **[Canada swap tax](https://x402-books-production.up.railway.app/ca)** does it in Canadian dollars at average cost, with the 30-day superficial loss rule, for Schedule 3.
+**[Ireland swap tax](https://x402-books-production.up.railway.app/ie)** does it in euro, first in first out, with the €1,270 exemption and the tax due by 15 December and 31 January.
 **[UK swap tax](https://x402-books-production.up.railway.app/swaps)** does the same in sterling, with figures for the UK tax return.
 **[UK pool tax](https://x402-books-production.up.railway.app/tax)** lists every time a wallet joined or left a pool, in sterling, with figures for the tax return.
 **[x402 payments](https://x402-books-production.up.railway.app/payments)** turns an address's x402 payments into books.
@@ -93,6 +94,20 @@ The page also shows what is still held, at its adjusted cost base and at today's
 sold now.
 
 [How it is worked out](docs/ca-swap-design.md) covers the method and where the rules aren't settled.
+
+## Ireland swap tax
+
+For Irish capital gains tax, a swap disposes of the first token. A disposal uses the coins of that kind acquired first, wherever they are held
+(section 580, which reaches assets dealt in without identifying the individual items). The four-week rule is written for shares, so it isn't
+applied. The page gives the year's gains, losses, the €1,270 exemption and the tax, at 33% before 7 October 2026 and 31% from then. When a year
+has both rates it shows a range, because Revenue's pages don't say which gains losses come off. It splits the tax into what is due by 15
+December, on disposals to 30 November, and by 31 January, on December's, and the Excel file lists every disposal with its acquired date.
+
+Dollar values from the ledger are turned into euro at the ECB's daily reference rate (Source: ECB statistics). The rates are saved in
+`src/eur-rates.json` back to January 2017 and topped up from the ECB's data API (`GET /api/eur-rates`). Exchange files work as on the US page,
+with a typed list in euro. The page also shows what is still held, at cost and at today's value in euro.
+
+[How it is worked out](docs/ie-swap-design.md) covers the method and where the rules aren't settled.
 
 ## UK swap tax
 
